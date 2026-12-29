@@ -21,8 +21,9 @@ COMMON_REQUIREMENTS = (
     "Do not call `list_threads` as part of the no-overlap gate",
     "Ownership is never taken over or force-released",
     "read_thread",
-    "gpt-5.6-terra",
-    "gpt-5.6-sol",
+    "gpt-6.2-sol",
+    "medium reasoning",
+    "extra high reasoning",
 )
 OBSOLETE_RULES = (
     "Continuous Goal",

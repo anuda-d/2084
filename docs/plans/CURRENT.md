@@ -7,7 +7,7 @@ Status: One Simulation Runtime is active under standing scheduled authorization.
 - Active goal: One Simulation Runtime
 - Goal: [Owner-approved architecture and completion criteria](single-simulation-runtime/GOAL.md)
 - Shared implementation state: [Implementation evidence](single-simulation-runtime/IMPLEMENTATION_PLAN.md)
-- Active work: none selected
+- Active work: R1-shared-progression
 - Most recently completed goal:
   [First Accelerated-Day Social Thread](first-accelerated-day-social-thread/GOAL.md)
 - Most recent completion evidence:
@@ -28,9 +28,9 @@ Status: One Simulation Runtime is active under standing scheduled authorization.
 - Authorization scope: active goal
 - Authorization source: owner
 - Loop cadence: scheduled autonomous relay
-- Current run: none
-- Incomplete run: none
-- Run status: awaiting scheduled fresh task
+- Current run: R1-shared-progression
+- Incomplete run: R1-shared-progression
+- Run status: exploration
 - Pending owner decision: none
 - Scheduled window: daily 18:00-23:00 America/Toronto
 - Fresh-task relay: active
@@ -115,12 +115,11 @@ authoritative repository state and select or resume exactly one unit.
 - If `Alignment due: yes`, select only whole-goal alignment and do not select an
   implementation unit.
 - State one criterion, intended result, and evidence claim.
-- Use one to three read-only `gpt-5.6-terra` high-reasoning explorers before
-  implementation.
+- Use one to three read-only `gpt-6.2-sol` explorers with extra high reasoning before implementation.
+  Use `gpt-6.2-sol` with medium reasoning for implementation.
   The orchestrator is the sole writer.
 - Run focused validation before `./scripts/check.sh`.
-- Record candidate evidence before a fresh read-only `gpt-5.6-sol`
-  high-reasoning review.
+- Record candidate evidence before a fresh read-only `gpt-6.2-sol` review with extra high reasoning.
 - Resolve every blocker.
   After a material correction, repeat validation and use a new fresh reviewer.
 - Update implementation state with verified facts only.
@@ -129,8 +128,8 @@ authoritative repository state and select or resume exactly one unit.
 - Write the compact redacted temporary handoff with `No next unit selected`.
 - Before 23:00, a clean authorized scheduled task may assert and release its
   lock only after verifying that the exact automation is still active, enter
-  handoff-only state, create exactly one fresh Terra-high successor in this
-  saved local project, wait once briefly to confirm dispatch, and stop.
+  handoff-only state, create exactly one fresh `gpt-6.2-sol` successor in this saved local project, wait once briefly to confirm dispatch, and stop.
+  Use medium reasoning for implementation and extra high reasoning for planning and alignment.
 - At or after 23:00, after any other terminal state, or while no goal has
   standing authorization, do not create a successor.
 - Never push, merge, deploy, publish, destructively clean, modify `experiments/`,

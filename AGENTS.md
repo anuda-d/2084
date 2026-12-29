@@ -109,10 +109,8 @@ For now, favor one autonomous focal life, a small living world, understandable a
   correction.
 - If `Alignment due: yes`, the next fresh task performs only whole-goal
   alignment and does not select an implementation unit.
-- Scheduled implementation, orchestration, and exploration use
-  `gpt-5.6-terra` with high reasoning.
-  Fresh independent review and goal alignment use `gpt-5.6-sol` with high
-  reasoning.
+- Use `gpt-6.2-sol` with medium reasoning for implementation and orchestration.
+  Use `gpt-6.2-sol` with extra high reasoning for planning, exploration, independent review and whole-goal alignment.
   Do not use Luna in this loop.
 - The active goal, not the trigger or task, defines authorized product and
   implementation scope.

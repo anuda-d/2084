@@ -129,8 +129,7 @@ automation's status is active:
 1. use the Codex project tools to identify the exact saved local project;
 2. assert and release checkout ownership, then enter handoff-only state and
    perform no more repository work;
-3. create one fresh local task in that project with `gpt-5.6-terra` and high
-   reasoning;
+3. create one fresh local task in that project with `gpt-6.2-sol` and medium reasoning for implementation or extra high reasoning for alignment.
 4. give it the active automation prompt and tell it to begin with the
    authoritative read order;
 5. wait once, briefly, only to confirm dispatch; and
@@ -210,10 +209,9 @@ status` to `needs owner decision`, write the handoff, and do not relay.
 
 ## Model Routing
 
-- The sole-writer orchestrator uses `gpt-5.6-terra` with high reasoning.
-- Read-only explorer agents use `gpt-5.6-terra` with high reasoning.
-- Every independent implementation and alignment review uses a fresh
-  `gpt-5.6-sol` agent with high reasoning.
+- The sole-writer orchestrator uses `gpt-6.2-sol` with medium reasoning for implementation.
+- Planning and read-only exploration use `gpt-6.2-sol` with extra high reasoning.
+- Independent implementation review and alignment each use a fresh read-only `gpt-6.2-sol` agent with extra high reasoning.
 - Reviewers are read-only and may not edit, commit, choose product direction,
   or determine a new goal.
 
@@ -361,7 +359,7 @@ Review the diff for:
 Before review, record the criterion, claim, exact diff, observed evidence,
 validation, risks, and proposed accepted evidence.
 
-Use a fresh read-only `gpt-5.6-sol` high-reasoning reviewer.
+Use a fresh read-only `gpt-6.2-sol` reviewer with extra high reasoning.
 Provide the goal, relevant rules, actual diff, evidence claim, validation, and
 known risks.
 Resolve every blocker.
