@@ -1,11 +1,12 @@
 # Current Development Index
 
-Status: no active goal.
-First Accelerated-Day Social Thread completed on 2026-09-02.
+Status: One Simulation Runtime is active under standing scheduled authorization.
 
 ## Active Work
 
-- Active goal: none
+- Active goal: One Simulation Runtime
+- Goal: [Owner-approved architecture and completion criteria](single-simulation-runtime/GOAL.md)
+- Shared implementation state: [Implementation evidence](single-simulation-runtime/IMPLEMENTATION_PLAN.md)
 - Active work: none selected
 - Most recently completed goal:
   [First Accelerated-Day Social Thread](first-accelerated-day-social-thread/GOAL.md)
@@ -22,44 +23,33 @@ First Accelerated-Day Social Thread completed on 2026-09-02.
 
 ## Run State Snapshot
 
-- Active goal id: none
-- Owner authorization: pending
-- Authorization scope: none
-- Authorization source: none
-- Loop cadence: stopped
+- Active goal id: single-simulation-runtime
+- Owner authorization: standing
+- Authorization scope: active goal
+- Authorization source: owner
+- Loop cadence: scheduled autonomous relay
 - Current run: none
 - Incomplete run: none
-- Run status: none
+- Run status: awaiting scheduled fresh task
 - Pending owner decision: none
 - Scheduled window: daily 18:00-23:00 America/Toronto
-- Fresh-task relay: stopped
+- Fresh-task relay: active
 - Alignment due: no
-- Standing implementation authority: none
+- Standing implementation authority: active
 
 ## Goal Boundary
 
-No product goal is active.
-Do not turn a completed goal, open question, proposal, or improvement idea into
-active work.
-The owner must approve exactly one new goal and set `Owner authorization:
-standing` before implementation can begin.
-The same activation change must set the
-`autonomous-2084-development-loop` automation to active and verify its saved
-2084 project target before scheduled work can begin.
-
-An explicit owner request may authorize one bounded administrative change while
-this index has no active product goal.
-That request does not activate product implementation, standing authority, or
-the scheduler.
+The owner approved one architecture goal to consolidate the two simulation paths and remove duplicate runtime logic.
+Use the linked goal for scope, boundaries and acceptance evidence.
+The owner reserved Mara's personality, fears and initial feelings for a later decision.
+All earlier product goals remain complete.
 
 ## Scheduled Autonomy
 
-The scheduled relay is stopped because no goal has standing authorization.
-When a future goal is activated, its repository state and this index must agree
-on the active goal id, authorization, current run, incomplete run, run status,
-scheduled window, relay status, alignment status, and standing authority.
-The activation is incomplete until the existing paused
-`autonomous-2084-development-loop` automation is updated to active.
+The saved local project is 2084.
+The exact automation is `autonomous-2084-development-loop` with saved ID `66c93472-a113-449d-a4b1-5fe9a9efcdd4`.
+Verify its active status and this checkout as its sole local project target before selection and before relay.
+The index and the shared implementation state must agree on every run field.
 
 During an authorized window, each fresh task owns at most one bounded work unit.
 Before selecting that unit and again before relay, inspect the exact
@@ -157,5 +147,5 @@ authoritative repository state and select or resume exactly one unit.
 
 ## Stop Condition
 
-The repository is at **NO ACTIVE GOAL - LOOP STOPPED**.
-The paused automation must not start implementation or create successor tasks.
+Stop on every terminal condition in the [development loop](../main/DEVELOPMENT_LOOP.md).
+On completion, record final acceptance, close the active goal, synchronize the index and implementation state, and pause the exact automation.

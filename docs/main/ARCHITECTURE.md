@@ -1,15 +1,180 @@
 # Architecture
 
-Status: current description of the implemented boundaries and known limits.
+**Approved architecture for 2084**
 
-This document describes the conceptual boundaries for 2084 and how the current first-day and accelerated autonomous-day scenarios implement them.
-The implementation is a working feasibility slice, not a settled production specification.
+Both prototypes should share one simulation runtime.
+The [active goal](../plans/single-simulation-runtime/GOAL.md) defines the refactor and the behaviors it must preserve.
 
-The bounded Official Record, Agent Understanding, Model-Backed Focal Character, First Autonomous 24-Hour Living Day, and First Accelerated-Day Social Thread foundations are complete.
-The full 24-hour composition combines explicit simulated time, restricted model decisions, ordinary focal opportunities, independent supporting and institutional activity, bounded private evidence, offline reproduction, and focal-safe observation.
-One corrected exact-model live day reached the full boundary within every authority, privacy, cadence, failure, growth, source, and replay limit.
-An earlier retained audit exposed the end-boundary decision bug that the corrected run no longer reproduces.
-The separate thin-harness/fat-skills documents describe a possible generalization of the completed Mara boundary, not an implemented general agent runtime.
+[Target repository](#target-repository) · [Mara's harness](#where-maraharness-fits) · [What to cut](#what-to-keep-and-what-to-cut) · [Current code](#current-implementation-map)
+
+## One decision at the counter
+
+The daily routine and the ration encounter currently run through separate paths.
+
+- In [first_day](../../scenarios/first_day.py), Mara can read the ration schedule, remember incompatible versions, speak and keep a diary.
+  The default [FocalPolicy](../../policies/focal_policy.py) scripts her response.
+  Before a model chooses, [a pressure threshold](../../simulation/understanding.py) can already select a public stance for its input.
+- In [autonomous_day](../../scenarios/autonomous_day.py), the world keeps time, other people act and testimony can reach Mara.
+  Her available actions cover travel, work, household activity and waiting.
+  She cannot use the ration office, diary or public speech in that scenario.
+
+The scripted first day at seed 42 shows why the timing of delivery matters.
+
+| Tick | World and official record | Evidence available to Mara | Scripted behavior |
+| ---: | --- | --- | --- |
+| 8 | The schedule says three packets this week. | She receives the first version. | She requests three. |
+| 9 | The office hands over two packets. | Her household is one short. | She waits. |
+| 10 | The office changes the same week's schedule to two. | She hears the clerk insist on three before she sees the revision. | She checks the schedule again. |
+| 11 | Both versions remain in history. | She receives the revised two alongside the remembered three. | She publicly repeats two. |
+| 18 | A physical diary entry is complete at home. | Her entry cites the earlier schedule. | She reads it back. |
+
+Receiving two could mean a shortage.
+The two schedules conflict over what the office promised for the same week.
+These timings describe a scripted route.
+
+## One simulation loop
+
+Use a **modular monolith with ports and adapters**.
+Run one Python process with a deterministic clock and ordinary function calls.
+A port is a small contract the simulation needs, such as choosing one action.
+The harness implements that contract for Mara, and its client can ask a model or replay a recorded choice.
+
+```mermaid
+flowchart TD
+    W["World, institutions and other actors"] -->|publish, hand over, resolve| E["Append-only event log"]
+    E -->|access, location, delay| O["Observation delivered to one person"]
+    O --> M["Her own memories and conflicting claims"]
+    M --> V["AgentView with local options and obligations"]
+    V -->|choose| H["MaraHarness or comparison policy"]
+    H -->|one ActionAttempt| R["World checks evidence, access, time and cost"]
+    R -->|reject or complete| W
+    E --> I["Read-only inspector and timing analysis"]
+    V --> T["Mara's terminal view"]
+```
+
+The accelerated clock advances to the next due event even while Mara is busy.
+At the same simulated minute, process scheduled world activity, action completions, observation deliveries, understanding updates, then eligible decisions.
+Resolve each attempt against the current world, recording rejection or scheduling its effects and the next result.
+Other people can finish work while Mara checks the record.
+
+| Who owns the fact? | What that means at the counter |
+| --- | --- |
+| World | Holds stock, access, people, locations, clocks, obligations, objects and action outcomes. |
+| Institution | Keeps each earlier schedule intact when it authorizes a replacement. |
+| Delivery rules | Determine whether the clerk hears Mara or learns about her challenge from a witness. |
+| Actor state | Retains the source and period of each delivered version even when the actor says something different in public. |
+| Decision policy | Chooses one attempted action from the actor's restricted view. |
+| Observer | Shows Mara's experience in the terminal and reconstructs the full run in a separate inspector. |
+
+## Where MaraHarness fits
+
+```text
+AgentView -> MaraHarness.choose(view) -> ActionAttempt -> world resolution
+                     |
+                     +-> private decision record -> audit and replay
+```
+
+Today [MaraHarness](../../policies/mara_harness.py) delegates one choice to [ModelFocalPolicy](../../policies/model_focal_policy.py).
+That policy bounds and serializes the view, asks a decision client, parses the answer and records private evidence.
+For a live call the [request composer](../../policies/mara_decision_request.py) combines her [versioned profile](../../characters/mara/profile-v0.md), [decision skill](../../characters/mara/skills/choose-next-action-v0.md) and that view.
+The simulation retains Mara's memory between calls, decides when to ask and resolves every attempt.
+A failed model call yields a marked safe wait.
+
+### The character boundary
+
+The versioned profile and skill belong in the character directory.
+The harness supplies the current view and translates one choice into an attempt.
+The owner has reserved Mara's personality, fears and initial feelings for a later decision.
+Keep the existing authored inputs, restricted view and scripted comparison behavior during this refactor.
+
+## Target repository
+
+These paths describe the proposed destination.
+The [implementation map](#current-implementation-map) lists the files that run today.
+
+```text
+2084/
+  scenarios/                         Build a run and inject its policies
+    ration_office.py                 People, places, deadlines and institutional rules
+  simulation/                        One clock and one authority over consequences
+    runtime/                         Agenda, eligibility and dispatch
+    world/                           Locations, stock, diary, official record and action rules
+    agents/                          Private state, memories, view and DecisionPolicy
+    delivery.py                      Which events reach each person and when
+    actions.py                       ActionAttempt, pending work and ActionResult
+    events.py                        EventLog and Observation
+  characters/mara/                   Versioned profile and choose-next-action skill
+  policies/
+    mara/                            MaraHarness, structured choice and request composer
+      harness.py                     Implements DecisionPolicy for Mara
+    clients/                         Ollama and recorded decision adapters
+    supporting_policy.py             Clerk and colleague rules with limited evidence
+    institution_policy.py            Office decisions within its authority
+  observer/
+    terminal.py                      Watch Mara
+    inspector.py                     Reconstruct a run
+    measures.py                      Read closed runs and compare elapsed times
+  tests/                             Rule, policy contract and scenario checks
+  docs/                              Product direction and architecture
+  scripts/                           Checks and repository tools
+  experiments/                       Historical evidence
+```
+
+The scenario wires concrete clients and actors together and supplies initial conditions.
+Only the simulation can commit a consequence.
+Supporting actors use the same delivery and validation rules as Mara.
+Keep access rules and costs with the actions they govern.
+Derive visible options from what the actor can know, using the same action contracts the world validates.
+Hidden conditions can still cause rejection.
+Adding a second counter changes office configuration, while changing the model affects the client wiring.
+
+### SOLID in this codebase
+
+| Principle | Enforce it here |
+| --- | --- |
+| Single responsibility | The clock orders work, the office resolves claims, delivery selects recipients and the observer renders results. |
+| Open/closed | Add a new policy through the choice contract by wiring it into a scenario. |
+| Liskov substitution | Use the same contract tests and world validation for live, replay and scripted policies. |
+| Interface segregation | Keep `DecisionPolicy.choose(AgentView) -> ActionAttempt` separate from optional `DecisionRecordSource.take_decision_record()`. |
+| Dependency inversion | The runtime asks a `DecisionPolicy` for an attempt and the model policy asks a `ModelDecisionClient` for one structured choice. |
+
+The scenario constructs the clock, the actors, their policies and the concrete model client.
+The simulation imports only the contracts it needs and stays independent of concrete policies, clients, scenarios and observers.
+Use the existing Python protocols at these boundaries and ordinary functions for the rules inside them.
+
+## Observing a decision
+
+In the normal view the observer learns only what Mara can experience.
+The inspector can follow an attempt back to the exact observations available when she chose and forward to the world response.
+Timing analysis belongs in the observer if the project pursues the broader product question.
+The simulation supplies the evidence and leaves its interpretation open.
+
+## What to keep and what to cut
+
+| Current code | Recommendation |
+| --- | --- |
+| [Accelerated day](../../simulation/day_runtime.py), scheduling and eligibility | Keep the causal phase order, time costs, bounded retries and exact day boundary as the single clock for new encounters. |
+| [First-day engine](../../simulation/engine.py) | Move ration, consultation, diary and speech rules to the day clock while keeping the scripted route as a regression fixture. |
+| [Autonomous day](../../scenarios/autonomous_day.py) | Move action resolution, restricted views and rendering out of the scenario so it only sets up the run. |
+| [Official record](../../simulation/official_record.py), [events](../../simulation/events.py) and [understanding](../../simulation/understanding.py) | Keep versions, append-only history and conflicting claims linked to their sources. |
+| [Focal policy](../../policies/focal_policy.py) and stance selection | Keep the authored comparison route and its existing stance rules available to their current callers. |
+| Harness and model policy | Preserve restricted input, structured parsing, failure waits and replay while moving provider setup to the scenario. |
+| Terminal, inspector, tests and audit tools | Keep focal privacy, witness access checks, evidence limits and recorded reproduction. |
+| Historical experiments and completed plans | Keep them available as reference outside the active simulation. |
+
+### Migration boundary
+
+Each command supplies its original world, policies, schedule and available actions to the shared runtime.
+Compare the delivered versions, choices and outcomes at the same public boundary before removing superseded code.
+Keep the two CLI entry points and the evidence that explains their behavior.
+
+## Prototype reference
+
+The sections below describe the running prototypes and their limits.
+The [development index](../plans/CURRENT.md) records the current project status.
+
+<details>
+<summary>Clock, decision scheduling, private evidence and replay in the current code</summary>
 
 ## Implemented Time and Execution
 
@@ -128,13 +293,15 @@ Scripted runs reproduce equal history from equal configuration and seed.
 Live model choices are not assumed deterministic; detached recorded decisions can be replayed through the same parser and resolver to reproduce world history without another provider call.
 There is no durable save/checkpoint format or user-facing replay command.
 
+</details>
+
 ## Current Implementation Map
 
 - `scenarios/first_day.py` is the composition boundary.
   It creates the world, policies, rules, schedules, and completion conditions.
 - `scenarios/autonomous_day.py` composes the exact 24-hour runtime, authored wider-world schedule, bounded Mara decision opportunities, causal evidence, normal presentation, and omniscient inspector data.
 - `scenarios/autonomous_day_audit.py` writes and independently verifies one private live-run artifact bundle without turning that bundle into objective simulation history.
-- `simulation/time.py`, `simulation/temporal.py`, and `simulation/day_runtime.py` own whole-minute time, causal-phase scheduling, exact-boundary execution, decision eligibility, and terminal runtime evidence for the accelerated day.
+- `simulation/day_runtime.py`, `simulation/decision_eligibility.py`, `simulation/scheduling.py`, and `simulation/time.py` own simulated minutes, causal ordering, decision eligibility and exact day completion.
 - `simulation/world.py` contains mutable objective state.
 - `simulation/events.py` contains immutable append-only events and agent-specific observations with source links.
 - `simulation/official_record.py` currently owns one ration schedule's stable artifact identity, immutable versions, same-period revision lineage, and current-version pointer.
@@ -145,10 +312,14 @@ There is no durable save/checkpoint format or user-facing replay command.
 - `policies/` selects attempts without receiving objective world resources, hidden history, or private state belonging to other agents.
   The scripted focal policy remains the default; an explicit model-backed policy can use the single local Ollama adapter or detached recorded decisions.
 - `characters/mara/` contains the versioned authored profile and reusable choose-next-action skill used by the model-backed policy.
+- `policies/mara_harness.py` exposes the model-backed choice boundary through `choose(view)` and optional private evidence through `take_decision_record()`.
 - `policies/mara_decision_request.py`, `policies/model_focal_policy.py`, and `policies/ollama_client.py` compose the restricted request, enforce the structured choice boundary, record or replay decisions, and make the one supported live provider call.
 - `simulation/engine.py` currently centralizes scheduling, validation, resolution, perception delivery, belief updates, history export, completion, and focal projection.
 - `observer/terminal.py` accepts only focal snapshots.
   The separate `observer/inspector.py` accepts the full simulation and is explicitly omniscient.
+
+<details>
+<summary>Earlier design proposals, implemented boundaries, scenario details and open questions</summary>
 
 ## Proposed Deepening Direction
 
@@ -451,3 +622,5 @@ It does not provide a general schedule model, a dynamic social world, or a gener
 - When should a new mechanism be removed rather than expanded?
 - Which responsibilities should leave `Simulation` first as additional actions and world systems are introduced?
 - When does history need durable persistence or executable replay rather than deterministic in-memory evidence?
+
+</details>

@@ -25,6 +25,34 @@ class AutonomousLoopContractTests(unittest.TestCase):
                 (ROOT / relative_path).read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
+        # These tests exercise transitions from a stopped checkout.
+        # The real checkout may already be partway through an approved goal.
+        current = root / "docs/plans/CURRENT.md"
+        rules = current.read_text(encoding="utf-8").split("## Goal Boundary", 1)[1]
+        current.write_text(
+            """Status: no active goal.
+- Active goal: none
+
+## Run State Snapshot
+
+- Active goal id: none
+- Owner authorization: pending
+- Authorization scope: none
+- Authorization source: none
+- Loop cadence: stopped
+- Current run: none
+- Incomplete run: none
+- Run status: none
+- Pending owner decision: none
+- Scheduled window: daily 18:00-23:00 America/Toronto
+- Fresh-task relay: stopped
+- Alignment due: no
+- Standing implementation authority: none
+
+## Goal Boundary
+""" + rules,
+            encoding="utf-8",
+        )
         return root
 
     def active_state_fixture(self, owner_authorization="standing"):
@@ -149,7 +177,7 @@ class AutonomousLoopContractTests(unittest.TestCase):
                     self.assertTrue(any(rule in failure for failure in failures), failures)
 
     def test_no_goal_state_is_stopped_and_pending_owner_authorization(self):
-        failures = current_state_failures()
+        failures = current_state_failures(self.fixture_root())
 
         self.assertEqual(failures, [], "\n".join(failures))
 

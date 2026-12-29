@@ -1,24 +1,26 @@
 # Core Construct
 
-Status: current product direction.
-
-This document is a living guide to what 2084 is becoming.
-It describes the current direction without pretending that the setting, systems, or final form are settled.
-
-The current repository proves five bounded foundations: append-only objective history beside a mutable Official Record, source-linked Agent Understanding with one contextual contradiction and diary-resurfacing path, an optional model-backed Mara whose choices become real attempted actions, one complete accelerated 24-hour day with independent wider-world activity and bounded model continuity, and one provider-free social causal thread from a supporting character's restricted source evidence through a world-resolved focal consequence.
-All five foundations are implemented and retained as regression evidence.
-No next bounded product goal is currently selected.
-
 ## Central Idea
 
-2084 follows one autonomous person living inside a broader social simulation shaped by institutions, incentives, limited information, relationships, and pressure.
+**How long does it take Mara to question the official account, and what would make her risk acting against it?**
 
-The focal character is the main human-readable perspective into the world.
-They act without waiting for approval at every step.
-The observer watches them move, work, speak, remember, doubt, conform, and experience consequences while other agents and systems continue independently.
+Mara acts autonomously while other people, institutions and the world continue independently.
+Her personality, fears and feelings at the start of a run are open questions for the owner.
+The simulation gives her access to evidence and possible actions with consequences.
 
-The project is not primarily about winning, directing every movement, or presenting aggregate research results.
-Its central experience is watching a believable life unfold inside a society that no single person fully understands.
+The observer might see her repeat the new figure at the counter, walk home and quietly copy the old one into her diary.
+What matters next is whether she spends tomorrow's scarce time checking, tells someone, publicly contradicts an instruction, or leaves the matter alone.
+She can comply in public and remain uncertain in private.
+Each choice should change what she can do or learn later through the ordinary rules of the world.
+
+Questioning first becomes visible when Mara goes out of her way to check a discrepancy.
+Public defiance begins with a choice to oppose an instruction when she has something to lose.
+These are proposed ways to recognize behavior, and their order and timing remain open.
+The normal experience follows one life through ordinary actions and consequences.
+A separate development view can compare time and opportunities across runs.
+
+The [architecture](ARCHITECTURE.md) follows a ration claim from the office to Mara's memory and through her harness to an attempted action.
+The [development index](../plans/CURRENT.md) records implementation status.
 
 ## Current Thematic Direction
 
@@ -75,10 +77,8 @@ It should not claim to reproduce human consciousness or rely on a magical switch
 Early contradictions should be structured and understandable, such as changing ration figures, revised production claims, altered rules, or conflicting accounts of a past event.
 Arbitrary language interpretation can wait.
 
-The architecture distinguishes four responsibilities.
-The bounded **Official Record** and **Agent Understanding** responsibilities are implemented, although some update logic remains centralized in `Simulation`.
-**Observation Delivery** and shared **Claim and Provenance** remain possible future extractions.
-Objective events remain outside all four in the append-only history.
+The current prototypes preserve objective events, official versions and the claims each person has received.
+The proposed design gives delivery its own rules for who gains access to a claim and when.
 See [The Lie and Doublethink: Proposed Architecture](../plans/LIE_AND_DOUBLETHINK_ARCHITECTURE.md).
 
 ## Institutions
@@ -149,6 +149,9 @@ Agent Understanding remains the canonical, inspectable substrate for delivered e
 
 ### Current implementation status
 
+<details>
+<summary>Evidence from the existing character, records and model prototypes</summary>
+
 The first living slice keeps transparent deterministic policies for supporting characters, institutions, and the default focal comparison.
 An explicit CLI mode composes Mara's versioned profile and reusable decision skill with a fresh restricted view, sends one request to the selected local Ollama model, and passes one structured choice through the shared strict parser.
 The simulation separately validates and resolves the attempt.
@@ -187,6 +190,8 @@ Its world timings and supporting policies remain scenario-specific, as does the 
 The repository's [Thin Harness, Fat Skills](thin-harness-fat-skills-spec.md) document proposes how this separation might guide later model-backed work.
 The implemented system does not yet have a general skill resolver, tool-using agent runtime, self-modifying skill system, or model-backed supporting cast.
 
+</details>
+
 ## Observation and Playability
 
 Playability means embodied attention, not necessarily conventional control:
@@ -211,7 +216,7 @@ It should not secretly force the focal character through a predetermined rebelli
 
 ## Still Open
 
-- Whether Mara Vale, her ledger work, household obligation, and first-day situation remain the lasting product foundation rather than a bounded prototype
+- How much evidence of questioning must be visible in an action and what would count as sustained resistance beyond a single challenge
 - The original setting and historical background
 - The first small district and supporting population
 - Which repeated live-model failures or mediocre choices justify revising the reusable decision skill rather than enlarging the harness

@@ -1,70 +1,38 @@
 # 2084
 
-> Watch one autonomous agent as it navigates a world built on lies, contradiction, and power.
+**When will Mara start checking what the office tells her, and when will she risk contradicting it?**
 
-**2084** is a terminal-based social simulation about the interval between what happened, what institutions say happened, what a person learns, and what she can safely express.
+2084 follows Mara through a world of shifting official records, limited information and public pressure.
+Watch what she learns, what she checks in private, what she says in public and what each choice costs her.
+Mara's personality and initial feelings are open design questions.
 
-Mara Vale acts from limited information while other people, institutions, and the world continue without waiting for her.
+[See how the world works, where Mara's harness fits and the proposed repository layout](docs/main/ARCHITECTURE.md)
 
 The project takes thematic inspiration from George Orwell's *Nineteen Eighty-Four*, especially its treatment of lived experience, public behavior, and official accounts.
-It does not adapt Orwell's plot, characters, or setting.
 
-This is a feasibility prototype, not a finished game.
+The [active architecture goal](docs/plans/single-simulation-runtime/GOAL.md) brings the two existing scenarios onto one simulation runtime.
 
-## Start here
+## Run the two prototypes
 
-There are no third-party runtime dependencies.
-From the repository root:
+Both examples use Python 3 from the repository root with no third-party runtime dependencies.
+
+### The ration counter
 
 ```bash
 python3 -m scenarios.first_day --seed 42 --ticks 30
 ```
 
-This runs a deterministic 28-tick day through Mara's limited point of view.
-She sees three ration units, receives two, encounters two incompatible versions of the official schedule, and carries the contradiction into her public behavior and private diary.
+The schedule promises three ration packets for the week.
+Mara receives two and later sees a revised schedule promising two for that same week.
+The default policy scripts a 28-tick route in which Mara repeats two in public and preserves the earlier three in her diary.
 
-To expose the objective and causal record behind that same run:
+Use the development inspector to compare the moment the office changes the record with the moment Mara learns about it.
 
 ```bash
 python3 -m scenarios.first_day --seed 42 --ticks 30 --inspect
 ```
 
-Normal output is intentionally incomplete.
-The inspector is intentionally omniscient and explicitly labelled as a development tool.
-
-## Boundaries
-
-The simulation keeps truth, knowledge, decisions, and presentation separate.
-
-| Layer | Guarantee |
-| --- | --- |
-| Objective history | Records what happened and never rewrites earlier events |
-| Official records | Can publish a new current version without changing objective history |
-| Observations | Deliver only what a character can physically or socially encounter |
-| Agent understanding | Retains claims, sources, contradictions, confidence, and contextual stance |
-| Attempted actions | Express what an agent tries to do, not what automatically succeeds |
-| Presentation | Separates Mara's view from sanitized development evidence |
-
-Publishing a record does not automatically inform every character.
-Knowing something does not grant authority to change the world.
-Attempting something does not guarantee its outcome.
-
-## Choose a scenario
-
-| Scenario | Simulated span | Best for |
-| --- | ---: | --- |
-| `scenarios.first_day` | 28 ticks | The clearest introduction to official revision, contradiction, public stance, and a physical diary |
-| `scenarios.autonomous_day` | 24 hours | Time, independent activity, bounded decisions, social testimony, safe failures, and exact day completion |
-
-### First living slice
-
-The default policy is deterministic and provider-free:
-
-```bash
-python3 -m scenarios.first_day --seed 42 --ticks 30
-```
-
-Useful options:
+`first_day` also accepts the following options.
 
 ```text
 --seed N                     Choose the world seed
@@ -76,18 +44,15 @@ Useful options:
 --inspect                    Show the omniscient development view
 ```
 
-The normal transcript contains only information admitted to Mara's view.
-The inspector adds objective events, observations, action outcomes, record versions, physical state, beliefs, and sanitized model-decision evidence.
-
 ### Accelerated autonomous day
 
-The quiet default advances from `Day 0 00:00` to exactly `Day 1 00:00` without making a model request:
+By default the world advances for 24 simulated hours while Mara's decision policy is inactive.
 
 ```bash
 python3 -m scenarios.autonomous_day --seed 42
 ```
 
-The provider-free social comparison adds an authored opportunity for Ilan to encounter a transit change, tell Mara in person, and affect her next bounded decision:
+The scripted comparison gives a colleague a chance to hear a transit announcement and tell Mara about it in person.
 
 ```bash
 python3 -m scenarios.autonomous_day \
@@ -95,22 +60,18 @@ python3 -m scenarios.autonomous_day \
   --focal-policy scripted
 ```
 
-The transcript identifies this decision source as deterministic and authored.
-It does not present the comparison as live or emergent behavior.
-
-Add `--inspect` to reconstruct the complete causal chain, including source observation, statement validation, testimony delivery, Mara's attempt, and world resolution.
+Add `--inspect` to follow the message from its source through delivery, Mara's attempt and the outcome the world records.
 
 ## Local model mode
 
-Model-backed Mara is optional and explicit.
-Both scenarios use the same narrow boundary:
+Both scenarios can ask a local model to choose for Mara through the same boundary.
 
 ```text
 AgentView -> MaraHarness -> ActionAttempt -> world validation
 ```
 
 `MaraHarness` receives only Mara's restricted state and returns one attempted action.
-The simulation still decides when to ask, which actions are valid, and what actually happens.
+The simulation decides when to ask, which attempts are valid and what happens.
 
 <details>
 <summary><strong>Run with Ollama</strong></summary>
@@ -137,7 +98,7 @@ Recorded decisions reproduce world behavior without making another provider call
 
 ### Create a private audit bundle
 
-Pass a new directory path that does not already exist:
+Choose a fresh directory for the private files.
 
 ```bash
 python3 -m scenarios.autonomous_day \
@@ -151,7 +112,7 @@ python3 -m scenarios.autonomous_day \
 The run reserves the directory with owner-only permissions and writes a focal-safe transcript, sanitized inspector, private decision records, measured verdict, and artifact manifest.
 The verifier checks source identity, model identity, causal links, privacy boundaries, growth limits, replay equality, permissions, hashes, and the exact 24-hour boundary.
 
-Recheck an unchanged bundle with:
+Use the audit command to verify the same bundle later.
 
 ```bash
 python3 -m scenarios.autonomous_day_audit /private/tmp/2084-ad12-live
@@ -159,32 +120,13 @@ python3 -m scenarios.autonomous_day_audit /private/tmp/2084-ad12-live
 
 </details>
 
-## What exists
-
-- Versioned official records whose current projection can change without rewriting objective history.
-- Source-linked memories that preserve conflicting claims instead of erasing inconvenient evidence.
-- Contextual public and private stances with inspectable inhibition and resurfacing.
-- One bounded local-model decision path for Mara with explicit safe failures and private evidence handling.
-- An exact 24-hour runtime with scheduled independent activity, decision eligibility, action completion, and bounded retries.
-- One deterministic supporting-character choice that can produce evidence-bound testimony and a consequence for Mara.
-
-## What does not exist
-
-- A general living society or model-backed supporting cast.
-- A persistent mind, general language understanding, or a claim of believable human psychology.
-- Dynamic personality, relationships, surveillance, punishment, memory decay, or forgetting.
-- A graphical interface, durable save system, or user-facing replay command.
-- Player control over Mara or privileged access to truth in the normal experience.
-
-The authored route, institutional timing, transit change, and decision opportunities are test inputs.
-The results demonstrate bounded mechanisms, not emergent stories.
-
 ## Repository map
 
 ```text
 scenarios/    Runnable worlds and their command-line entry points
 simulation/   Time, world state, actions, events, records, and understanding
 policies/     Deterministic rules and Mara's restricted model boundary
+characters/   Mara's versioned profile and reusable decision skill
 observer/     The focal-safe terminal view and omniscient inspector
 tests/        Regression, boundary, privacy, replay, and audit evidence
 docs/         Product direction, architecture, goals, and verified progress
@@ -192,7 +134,7 @@ experiments/  Older prototypes retained as historical evidence
 scripts/      Repository checks and development-loop safeguards
 ```
 
-Run every repository check with:
+Run the repository checks from the root.
 
 ```bash
 ./scripts/check.sh
@@ -201,7 +143,7 @@ Run every repository check with:
 ## Read next
 
 - [Core Construct](docs/main/CORE_CONSTRUCT.md) defines the intended experience and thematic boundaries.
-- [Architecture](docs/main/ARCHITECTURE.md) explains the implemented separation between world truth, observations, decisions, institutions, and presentation.
+- [Architecture](docs/main/ARCHITECTURE.md) traces a decision and maps today's code to the proposed design.
 - [UI Architecture](docs/main/UI_ARCHITECTURE.md) records the terminal surfaces and future interface direction.
 - [Current Development Index](docs/plans/CURRENT.md) is the compact source of truth for goal and implementation status.
 - [Design References](docs/main/DESIGN_REFERENCES.md) documents transferable ideas and the boundaries against copying them wholesale.
