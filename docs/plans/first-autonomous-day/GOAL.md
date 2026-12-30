@@ -249,14 +249,6 @@ Provider documentation or a live endpoint is required only for the final
 explicit live criterion or a selected adapter-specific defect. Normal
 implementation and repository validation remain offline.
 
-## Completion Boundary
+## Completion evidence
 
-Complete AD-1 through AD-12 through fresh single-work-unit runs selected from
-verified repository evidence. Each implementation work unit uses the actual
-`$unlazy` skill in Solo mode through the autonomous development-loop automation,
-records only its current gates, runs focused and full validation, receives fresh
-independent review, updates verified state, and commits one coherent change.
-
-Do not create a future task queue. After independent whole-goal review confirms
-all criteria and the owner-authorized live day succeeds, mark the goal complete,
-commit the final state update, and stop before selecting another goal.
+The [implementation plan](IMPLEMENTATION_PLAN.md) records the checks for AD-1 through AD-12 and the approved live day.

@@ -576,8 +576,6 @@ Mara, and none are authorized by this completed record.
 
 ## Decisions Already Made
 
-- Codex development models are not Mara and are governed separately by the
-  repository development-loop contract.
 - Mara is backed by a locally hosted model running on the PC.
 - The 2084 repository, simulation, and harness are developed on the Mac.
 - Mac and PC communicate over a private local-network model API.

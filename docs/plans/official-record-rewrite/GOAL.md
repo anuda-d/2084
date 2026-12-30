@@ -244,8 +244,3 @@ complete, blocked, requires an owner decision, or has no justified next change.
 
 This goal is complete when OR-1 through OR-10 have proportionate, validated
 evidence recorded in `CURRENT.md`.
-
-Completion does not authorize the next operation. The development loop must not
-continue automatically into suppression, fabrication, richer delivery, or
-deeper cognition. It may recommend a next experiment, but the owner still
-chooses and approves the next active goal.

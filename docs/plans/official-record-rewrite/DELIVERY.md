@@ -56,9 +56,7 @@ Interpretation:
   complete;
 - no implementation or new test was needed because the existing full-run
   reproduction test already exercises the final `first_day_v2` path and failed
-  evidence would have blocked completion;
-- the development loop must stop after this completion commit and must not
-  select or begin a follow-on experiment without owner approval.
+  evidence would have blocked completion.
 
 Fresh independent goal-completion review found no blocking criterion gap,
 hidden knowledge or impossible authority, append-only history violation,
@@ -378,9 +376,7 @@ it current. Rejection paths, later delivery, end-to-end presentation, and
 scenario-version cleanup remain separate later evidence unless the smallest
 coherent implementation necessarily overlaps them.
 
-Only evidence that passed the loop's focused checks, full repository check, and
-self-review belongs in the Verified Progress table and loop counters. Record
-progress and commit it with the coherent implementation cycle that proved it.
+The Verified Progress table records outcomes backed by focused checks and the full repository check.
 
 The broader Lie and Doublethink proposal is optional context for this goal. It
 does not supply additional requirements or authorize follow-on work.

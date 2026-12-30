@@ -296,17 +296,6 @@ Do not extract a general delivery or claim module unless concrete duplication
 inside this goal makes that change necessary and the selected work unit can
 prove the resulting behavior.
 
-## Completion Boundary
+## Completion evidence
 
-Complete ST-1 through ST-10 through fresh single-work-unit runs selected from
-verified repository evidence.
-Each implementation work unit follows the autonomous development-loop contract,
-uses the installed `$unlazy` skill in Solo mode, records only its current gates,
-runs focused and full validation, receives fresh independent review, updates
-verified state, and commits one coherent change.
-
-Do not create a future task queue.
-After independent whole-goal review confirms ST-1 through ST-10, mark the goal
-complete and stop before selecting another goal.
-
-Activating this goal does not itself start the implementation automation.
+The [implementation plan](IMPLEMENTATION_PLAN.md) records the results for ST-1 through ST-10.

@@ -1,16 +1,12 @@
 # One Simulation Runtime
 
-Status: active; owner-approved goal for the architecture reset.
-
 ## Outcome
 
 Both existing scenarios run as configurations of a single deterministic simulation runtime in one Python application.
 World rules resolve attempted actions, people learn through observations, and a replaceable policy decides what to try.
 Adding a scenario should require configuring a world and its participants without implementing another clock, decision loop or model integration.
 
-The owner approved the runtime and module boundaries in [Architecture](../../main/ARCHITECTURE.md) under One simulation loop, Where MaraHarness fits, Target repository, SOLID, and What to keep and what to cut.
-This specification controls scope.
-The goal covers restructuring existing behavior and safe removal of duplicate production code.
+The [architecture](../../main/ARCHITECTURE.md) describes the shared runtime and its module boundaries.
 
 ## Acceptance criteria
 
@@ -62,9 +58,6 @@ Keep unrelated working changes intact.
 
 ## Validation and completion
 
-Follow the [development loop](../../main/DEVELOPMENT_LOOP.md) for ownership, bounded units, review, alignment, local commits and handoff.
-Choose a single gap from current evidence and record its identifier in both run snapshots.
-Use read-only exploration and fresh independent review.
 Run focused contract and regression checks before `./scripts/check.sh`.
 Exercise the normal and inspected first-day and accelerated-day commands, including the scripted social comparison, whenever their execution path changes.
 For runtime work, compare ordered objective events, actor deliveries and outcomes with the baseline on equal restricted choices.
@@ -72,4 +65,3 @@ Test boundaries at completion and rejection, including exact day end, missing ev
 Any scripted choice is regression evidence for the runtime.
 
 Completion requires accepted evidence for R1 through R5, a single production runtime verified from both entry points, the full repository check, all applicable behavior checks, and clean independent whole-goal review.
-Close the goal and pause the exact automation using the completion contract.

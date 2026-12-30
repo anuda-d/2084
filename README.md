@@ -131,7 +131,7 @@ observer/     The focal-safe terminal view and omniscient inspector
 tests/        Regression, boundary, privacy, replay, and audit evidence
 docs/         Product direction, architecture, goals, and verified progress
 experiments/  Older prototypes retained as historical evidence
-scripts/      Repository checks and development-loop safeguards
+scripts/      Repository checks
 ```
 
 Run the repository checks from the root.
@@ -145,5 +145,5 @@ Run the repository checks from the root.
 - [Core Construct](docs/main/CORE_CONSTRUCT.md) defines the intended experience and thematic boundaries.
 - [Architecture](docs/main/ARCHITECTURE.md) traces a decision and maps today's code to the proposed design.
 - [UI Architecture](docs/main/UI_ARCHITECTURE.md) records the terminal surfaces and future interface direction.
-- [Current Development Index](docs/plans/CURRENT.md) is the compact source of truth for goal and implementation status.
+- [Current project scope](docs/plans/CURRENT.md) describes the shared runtime refactor.
 - [Design References](docs/main/DESIGN_REFERENCES.md) documents transferable ideas and the boundaries against copying them wholesale.
