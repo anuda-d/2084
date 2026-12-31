@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from simulation.daily_life import AutonomousDay
 from simulation.runtime.dispatcher import DayRunSummary
 from simulation.runtime.scheduling import TemporalPhase
@@ -17,13 +19,22 @@ def _focal_update_sort_key(
     return (visible_time.total_minutes, causal_phase, causal_order)
 
 
+def _focal_service_interval_suffix(details: Mapping[str, object]) -> str:
+    """Render an explicitly delivered finite transit-claim referent when present."""
+
+    service_interval_id = details.get("service_interval_id")
+    if not isinstance(service_interval_id, str) or not service_interval_id:
+        return ""
+    return f" for service interval {service_interval_id}"
+
+
 def render_autonomous_day(
     day: AutonomousDay,
     summary: DayRunSummary,
     *,
     policy_disclosure: str | None = None,
 ) -> str:
-    """Render only focal-safe evidence for the accelerated day."""
+    """Render only focal-safe evidence from the narrow successor day."""
 
     lines = [
         "2084 — AUTONOMOUS DAY",
@@ -57,7 +68,9 @@ def render_autonomous_day(
     for event in day.events:
         if event.actor_id != day.focal_id or event.kind != "action_attempted":
             continue
-        activity_label = attempted_activity_labels.get(event.details.get("action_kind"))
+        activity_label = attempted_activity_labels.get(
+            event.details.get("action_kind")
+        )
         if activity_label is None:
             continue
         attempted_at = SimulatedTime(event.tick)
@@ -106,14 +119,38 @@ def render_autonomous_day(
                     f"{observation.details['current_status']}.",
                 )
             )
+        elif observation.details.get("evidence_kind") == "official_transit_claim":
+            focal_updates.append(
+                (
+                    delivered_at,
+                    int(TemporalPhase.OBSERVATION_DELIVERY),
+                    observation_order_by_id[observation.observation_id],
+                    f"{delivered_at.label} | Official transit notice: "
+                    f"{observation.details['route']} service is "
+                    f"{observation.details['asserted_status']}"
+                    f"{_focal_service_interval_suffix(observation.details)}.",
+                )
+            )
         elif observation.details.get("evidence_kind") == "social_testimony":
+            interval_suffix = _focal_service_interval_suffix(observation.details)
             focal_updates.append(
                 (
                     delivered_at,
                     int(TemporalPhase.OBSERVATION_DELIVERY),
                     observation_order_by_id[observation.observation_id],
                     f'{delivered_at.label} | Ilan told Mara in person: "'
-                    f'{observation.details["proposition"].capitalize()}."',
+                    f'{observation.details["proposition"].capitalize()}."'
+                    + (f"{interval_suffix}." if interval_suffix else ""),
+                )
+            )
+        elif observation.details.get("evidence_kind") == "obligation_outcome":
+            focal_updates.append(
+                (
+                    delivered_at,
+                    int(TemporalPhase.OBSERVATION_DELIVERY),
+                    observation_order_by_id[observation.observation_id],
+                    f"{delivered_at.label} | Mara learned that "
+                    f"{observation.details['obligation']} was missed.",
                 )
             )
     current_visible_time = summary.start

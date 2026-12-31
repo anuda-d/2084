@@ -15,6 +15,7 @@ from simulation.agents.understanding import (
     InterpretedClaim,
     MemoryTrace,
     link_official_version_conflicts,
+    link_transit_service_conflicts,
     trace_from_delivered_observation,
 )
 
@@ -44,6 +45,31 @@ class DiaryEntryKnowledge:
     source_observation_ids: tuple[str, ...]
     started_tick: int
     completed_tick: int
+
+
+@dataclass(frozen=True)
+class KnownObligationDeadline:
+    """One finite deadline that an actor may use in an ordinary choice."""
+
+    obligation: str
+    required_action_kind: str
+    required_location: str
+    deadline_tick: int
+
+    def __post_init__(self) -> None:
+        for label, value in (
+            ("obligation", self.obligation),
+            ("required_action_kind", self.required_action_kind),
+            ("required_location", self.required_location),
+        ):
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"known obligation deadline {label} must be non-empty")
+        if (
+            not isinstance(self.deadline_tick, int)
+            or isinstance(self.deadline_tick, bool)
+            or self.deadline_tick < 0
+        ):
+            raise ValueError("known obligation deadline tick must be non-negative")
 
 
 @dataclass(frozen=True)
@@ -116,6 +142,7 @@ class AgentState:
     required_units: int = 0
     resource_holdings: dict[str, int] = field(default_factory=dict)
     obligations: tuple[str, ...] = ()
+    known_obligation_deadlines: tuple[KnownObligationDeadline, ...] = ()
     last_attempt: ActionAttempt | None = None
     action_history: list[ActionAttempt] = field(default_factory=list)
     action_results: list[ActionResult] = field(default_factory=list)
@@ -142,9 +169,14 @@ class AgentState:
             return None
         trace, new_claim = derived
         if new_claim is not None:
-            self.interpreted_claims = link_official_version_conflicts(
-                self.interpreted_claims, self.memory_traces, new_claim, trace
-            )
+            if trace.transit_service_claim is not None:
+                self.interpreted_claims = link_transit_service_conflicts(
+                    self.interpreted_claims, new_claim
+                )
+            else:
+                self.interpreted_claims = link_official_version_conflicts(
+                    self.interpreted_claims, self.memory_traces, new_claim, trace
+                )
         self.memory_traces += (trace,)
         return derived
 
@@ -190,6 +222,7 @@ class AgentView:
     valid_actions: tuple[str, ...]
     household_action_available: bool = False
     continuity_requirements: tuple[ActionContinuityRequirement, ...] = ()
+    known_obligation_deadlines: tuple[KnownObligationDeadline, ...] = ()
     supported_actions: tuple[str, ...] = ()
     private_recall: RecallResult | None = None
 
@@ -251,6 +284,7 @@ class AgentView:
             valid_actions=valid_actions,
             supported_actions=supported_actions,
             continuity_requirements=agent.continuity_requirements,
+            known_obligation_deadlines=agent.known_obligation_deadlines,
         )
 
 

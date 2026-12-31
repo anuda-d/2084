@@ -57,23 +57,41 @@ See the [scene spec](docs/plans/ration-memory.md) for the memory rules and compa
 --inspect                    Show the omniscient development view
 ```
 
-### Accelerated autonomous day
+### Accelerated day
 
-By default the world advances for 24 simulated hours while Mara's decision policy is inactive.
+The quiet offline composition reaches exactly `Day 1 00:00` without a model call:
 
-```bash
+```sh
 python3 -m scenarios.autonomous_day --seed 42
 ```
 
-The scripted comparison gives a colleague a chance to hear a transit announcement and tell Mara about it in person.
+The scripted comparison shows Ilan receiving transit information, telling Mara in person, and giving her an ordinary action opportunity:
 
-```bash
-python3 -m scenarios.autonomous_day \
-  --seed 42 \
-  --focal-policy scripted
+```sh
+python3 -m scenarios.autonomous_day --seed 42 --focal-policy scripted
 ```
 
-Add `--inspect` to follow the message from its source through delivery, Mara's attempt and the outcome the world records.
+The consequential-choice comparison adds incompatible official and personal accounts, competing work and household obligations, physical travel consequences, and a later decision:
+
+```sh
+python3 -m scenarios.autonomous_day --seed 42 --focal-policy scripted --consequential-choice
+```
+
+These scripted choices are authored evidence, not live or emergent behavior.
+Add `--inspect` to either command for source-to-action causal links and final state.
+The optional earlier conflict opportunity is:
+
+```sh
+python3 -m scenarios.autonomous_day --seed 42 --focal-policy scripted --consequential-choice --conflict-opportunity-timing
+```
+
+The timing option requires `--consequential-choice`.
+It moves the objective service change to 08:00 and retains the separately published 08:00 official notice.
+When Ilan has the source and Mara reaches the workplace at that minute, he can make a source-backed statement and its testimony reaches her at 08:01.
+Mara retains the testimony while any ordinary action is pending and receives it at her next legitimate decision opportunity.
+It neither guarantees that access nor selects a model response.
+Omitting it preserves the original consequential-choice timing.
+The [implementation record](docs/plans/first-consequential-choice/IMPLEMENTATION_PLAN.md) documents authored builder options, accepted comparisons, and historical live evidence.
 
 ## Local model mode
 
@@ -146,7 +164,6 @@ characters/            Mara's versioned profile and reusable decision skill
 observer/              The focal-safe terminal view and omniscient inspector
 tests/                 Regression, boundary, privacy, replay, and audit evidence
 docs/                  Product direction, architecture, and project scope
-experiments/           Older prototypes retained as historical evidence
 scripts/               Repository checks
 ```
 
@@ -160,6 +177,4 @@ Run the repository checks from the root.
 
 - [Core Construct](docs/main/CORE_CONSTRUCT.md) defines the intended experience and thematic boundaries.
 - [Architecture](docs/main/ARCHITECTURE.md) traces a decision and maps the modules that implement it.
-- [UI Architecture](docs/main/UI_ARCHITECTURE.md) records the terminal surfaces and future interface direction.
 - [Current project scope](docs/plans/CURRENT.md) links the runtime goal and its acceptance checks.
-- [Design References](docs/main/DESIGN_REFERENCES.md) documents transferable ideas and the boundaries against copying them wholesale.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from simulation.actions import ActionResult, PendingAction
@@ -42,6 +42,7 @@ class AutonomousDay:
     focal_id: str
     _mara_harness_configured: bool
     _mara_provider_kind: str | None
+    _replay_build_options: Mapping[str, object]
 
     @property
     def events(self) -> tuple[Event, ...]:
@@ -76,6 +77,12 @@ class AutonomousDay:
     @property
     def mara_provider_kind(self) -> str | None:
         return self._mara_provider_kind
+
+    @property
+    def replay_build_options(self) -> dict[str, object]:
+        """Return the authored inputs required to replay this exact day."""
+
+        return dict(self._replay_build_options)
 
     @property
     def understanding_transitions(self) -> tuple[dict[str, object], ...]:

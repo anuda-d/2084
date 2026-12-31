@@ -39,6 +39,16 @@ _TRANSIT_BULLETIN_MINUTE = 11 * 60
 _TRANSIT_BULLETIN_LOCATIONS = frozenset({"home"})
 
 
+OFFICIAL_TRANSIT_NOTICE_PUBLICATION = "autonomous_day_official_transit_notice_publication"
+_OFFICIAL_TRANSIT_NOTICE_DELIVERY = "autonomous_day_official_transit_notice_delivery"
+_MARA_OFFICIAL_TRANSIT_UNDERSTANDING_UPDATE = (
+    "autonomous_day_mara_official_transit_understanding_update"
+)
+INSTITUTIONAL_SERVICE_RECOVERY = "autonomous_day_institutional_service_recovery"
+
+_TRANSIT_SERVICE_INTERVAL_ID = "day-0-workplace-home-evening"
+
+
 @dataclass
 class TransitService:
     """Apply service changes, local delivery and source-checked public statements."""
@@ -50,6 +60,9 @@ class TransitService:
     focal_id: str
     coworker_id: str
     focal_active: bool
+    include_conflicting_transit_accounts: bool = False
+    include_ilan_transit_source_delivery: bool = True
+    official_transit_notice_events: dict[str, Event] = field(default_factory=dict)
     transit_change_events: dict[str, Event] = field(default_factory=dict)
     ilan_statement_events: dict[str, Event] = field(default_factory=dict)
     delivered_observations: dict[str, Observation] = field(default_factory=dict)
@@ -76,6 +89,10 @@ class TransitService:
             SUPPORTING_WORK_START: self.start_supporting_work,
             _SUPPORTING_WORK_COMPLETION: self.complete_supporting_work,
             INSTITUTIONAL_SERVICE_CHANGE: self.change_transit_service,
+            INSTITUTIONAL_SERVICE_RECOVERY: self.restore_transit_service,
+            OFFICIAL_TRANSIT_NOTICE_PUBLICATION: self.publish_official_transit_notice,
+            _OFFICIAL_TRANSIT_NOTICE_DELIVERY: self.deliver_official_transit_notice,
+            _MARA_OFFICIAL_TRANSIT_UNDERSTANDING_UPDATE: self.update_mara_understanding,
             _ILAN_TRANSIT_OBSERVATION_DELIVERY: self.deliver_ilan_transit_observation,
             _ILAN_TESTIMONY_DELIVERY: self.deliver_ilan_testimony,
             _MARA_TESTIMONY_UNDERSTANDING_UPDATE: self.update_mara_understanding,
@@ -203,6 +220,16 @@ class TransitService:
             and decision.triggers[0].source_id == evidence.observation_id
         )
         mara = self.world.agents[self.focal_id]
+        transit_claim_matches = evidence is not None and (
+            evidence.details.get("service_interval_id")
+            == _TRANSIT_SERVICE_INTERVAL_ID
+            and evidence.details.get("asserted_status")
+            == evidence.details.get("current_status")
+            and evidence.details.get("proposition")
+            == f"workplace-home tram service is {evidence.details.get('current_status')}"
+            and evidence.details.get("asserted_value")
+            == (1 if evidence.details.get("current_status") == "reduced" else 0)
+        )
         valid = (
             evidence is not None
             and evidence_triggered_decision
@@ -212,14 +239,19 @@ class TransitService:
             and evidence.event_id == source_event.event_id
             and source_event.kind == "transit_service_changed"
             and source_event.actor_id == self.world.institution.institution_id
-            and evidence.details.get("evidence_kind") == "transit_service_status"
+            and evidence.details.get("evidence_kind")
+            == "transit_service_status"
             and evidence.details.get("route") == "workplace-home"
             and evidence.details.get("current_status") in {"normal", "reduced"}
             and evidence.details.get("current_status")
             == source_event.details.get("current_status")
-            and evidence.details.get("proposition")
-            == "workplace-home tram service is reduced"
-            and evidence.details.get("asserted_value") == 1
+            and (
+                transit_claim_matches
+                if self.include_conflicting_transit_accounts
+                else evidence.details.get("proposition")
+                == "workplace-home tram service is reduced"
+                and evidence.details.get("asserted_value") == 1
+            )
             and attempt.parameters.get("proposition")
             == evidence.details.get("proposition")
             and attempt.parameters.get("asserted_value")
@@ -227,22 +259,35 @@ class TransitService:
             and ilan.location == mara.location == "workplace"
         )
         if not valid:
-            reject_attempt("statement lacks owned evidence or physical access")
+            reject_attempt(
+                "statement lacks owned evidence or physical access"
+            )
             return
 
+        completed_details: dict[str, object] = {
+            "recipient_id": self.focal_id,
+            "proposition": attempt.parameters["proposition"],
+            "asserted_value": attempt.parameters["asserted_value"],
+            "evidence_observation_id": evidence.observation_id,
+            "source_event_id": evidence.event_id,
+        }
+        if self.include_conflicting_transit_accounts:
+            completed_details.update(
+                {
+                    "route": evidence.details["route"],
+                    "service_interval_id": evidence.details[
+                        "service_interval_id"
+                    ],
+                    "asserted_status": evidence.details["asserted_status"],
+                }
+            )
         completed = self.event_log.record(
             tick=context.current.total_minutes,
             kind="statement_completed",
             actor_id=self.coworker_id,
             action_id=action_id,
             caused_by=(attempted.event_id,),
-            details={
-                "recipient_id": self.focal_id,
-                "proposition": attempt.parameters["proposition"],
-                "asserted_value": attempt.parameters["asserted_value"],
-                "evidence_observation_id": evidence.observation_id,
-                "source_event_id": evidence.event_id,
-            },
+            details=completed_details,
         )
         ilan.action_results.append(
             ActionResult(
@@ -284,23 +329,32 @@ class TransitService:
         mara = self.world.agents[self.focal_id]
         if ilan.location != mara.location or ilan.location != "workplace":
             return
+        testimony_details: dict[str, object] = {
+            "evidence_kind": "social_testimony",
+            "proposition": statement.details["proposition"],
+            "asserted_value": statement.details["asserted_value"],
+        }
+        if self.include_conflicting_transit_accounts:
+            testimony_details.update(
+                {
+                    "route": statement.details["route"],
+                    "service_interval_id": statement.details[
+                        "service_interval_id"
+                    ],
+                    "asserted_status": statement.details["asserted_status"],
+                }
+            )
         observation = deliver(
-            self.event_log,
-            mara,
+            self.event_log, mara,
             event_id=statement.event_id,
             source=f"{ilan.display_name} in person",
             delivery_tick=context.current.total_minutes,
-            details={
-                "evidence_kind": "social_testimony",
-                "proposition": statement.details["proposition"],
-                "asserted_value": statement.details["asserted_value"],
-            },
+            details=testimony_details,
         )
         self._schedule_understanding(
             observation,
             context,
             _MARA_TESTIMONY_UNDERSTANDING_UPDATE,
-            interruptible=self.focal_id not in self.pending_actions,
         )
 
     def start_supporting_work(
@@ -390,35 +444,140 @@ class TransitService:
             raise RuntimeError("institutional work released at the wrong time")
         prior_status = self.world.institution.records["tram_service"]
         self.world.institution.records["tram_service"] = "reduced"
+        changed_details: dict[str, object] = {
+            "route": "workplace-home",
+            "prior_status": prior_status,
+            "current_status": "reduced",
+        }
+        if self.include_conflicting_transit_accounts:
+            changed_details["service_interval_id"] = _TRANSIT_SERVICE_INTERVAL_ID
         changed = self.event_log.record(
             tick=context.current.total_minutes,
             kind="transit_service_changed",
             actor_id=self.world.institution.institution_id,
+            details=changed_details,
+        )
+        if self.include_ilan_transit_source_delivery:
+            ilan_delivery_item_id = "ilan-workplace-transit-observation-delivery"
+            self.transit_change_events[ilan_delivery_item_id] = changed
+            context.schedule(
+                ScheduledWork(
+                    item_id=ilan_delivery_item_id,
+                    due_time=context.current,
+                    phase=TemporalPhase.OBSERVATION_DELIVERY,
+                    kind=_ILAN_TRANSIT_OBSERVATION_DELIVERY,
+                )
+            )
+        if not self.include_conflicting_transit_accounts:
+            mara_delivery_item_id = "home-transit-bulletin-delivery"
+            self.transit_change_events[mara_delivery_item_id] = changed
+            context.schedule(
+                ScheduledWork(
+                    item_id=mara_delivery_item_id,
+                    due_time=SimulatedTime(_TRANSIT_BULLETIN_MINUTE),
+                    phase=TemporalPhase.OBSERVATION_DELIVERY,
+                    kind=_TRANSIT_BULLETIN_DELIVERY,
+                )
+            )
+
+    def restore_transit_service(
+        self,
+        work: ScheduledWork,
+        context: DayWorkContext,
+    ) -> None:
+        """Record an objective recovery without delivering new knowledge."""
+
+        if work.due_time != context.current:
+            raise RuntimeError("transit recovery released at the wrong time")
+        prior_status = self.world.institution.records["tram_service"]
+        if prior_status != "reduced":
+            raise RuntimeError("transit recovery requires reduced service")
+        self.world.institution.records["tram_service"] = "normal"
+        changed_details: dict[str, object] = {
+            "route": "workplace-home",
+            "prior_status": prior_status,
+            "current_status": "normal",
+        }
+        if self.include_conflicting_transit_accounts:
+            changed_details["service_interval_id"] = _TRANSIT_SERVICE_INTERVAL_ID
+        self.event_log.record(
+            tick=context.current.total_minutes,
+            kind="transit_service_changed",
+            actor_id=self.world.institution.institution_id,
+            details=changed_details,
+        )
+
+    def publish_official_transit_notice(
+        self,
+        work: ScheduledWork,
+        context: DayWorkContext,
+    ) -> None:
+        if work.due_time != context.current:
+            raise RuntimeError("official transit notice released at the wrong time")
+        record = self.world.institution.official_record
+        notice = record.publish_transit_notice(
+            version_id="district-transit-notice-day-0-evening-v1",
+            artifact_id=record.artifact_id,
+            route_id="workplace-home",
+            service_interval_id=_TRANSIT_SERVICE_INTERVAL_ID,
+            asserted_status="normal",
+        )
+        published = self.event_log.record(
+            tick=context.current.total_minutes,
+            kind="official_transit_notice_published",
+            actor_id=self.world.institution.institution_id,
             details={
-                "route": "workplace-home",
-                "prior_status": prior_status,
-                "current_status": "reduced",
+                "artifact_id": notice.artifact_id,
+                "version_id": notice.version_id,
+                "route": notice.route_id,
+                "service_interval_id": notice.service_interval_id,
+                "asserted_status": notice.asserted_status,
+                "proposition": "workplace-home tram service is normal",
+                "asserted_value": 0,
             },
         )
-        ilan_delivery_item_id = "ilan-workplace-transit-observation-delivery"
-        self.transit_change_events[ilan_delivery_item_id] = changed
+        delivery_item_id = "workplace-official-transit-notice-delivery"
+        self.official_transit_notice_events[delivery_item_id] = published
         context.schedule(
             ScheduledWork(
-                item_id=ilan_delivery_item_id,
+                item_id=delivery_item_id,
                 due_time=context.current,
                 phase=TemporalPhase.OBSERVATION_DELIVERY,
-                kind=_ILAN_TRANSIT_OBSERVATION_DELIVERY,
+                kind=_OFFICIAL_TRANSIT_NOTICE_DELIVERY,
             )
         )
-        mara_delivery_item_id = "home-transit-bulletin-delivery"
-        self.transit_change_events[mara_delivery_item_id] = changed
-        context.schedule(
-            ScheduledWork(
-                item_id=mara_delivery_item_id,
-                due_time=SimulatedTime(_TRANSIT_BULLETIN_MINUTE),
-                phase=TemporalPhase.OBSERVATION_DELIVERY,
-                kind=_TRANSIT_BULLETIN_DELIVERY,
-            )
+
+    def deliver_official_transit_notice(
+        self,
+        work: ScheduledWork,
+        context: DayWorkContext,
+    ) -> None:
+        if work.due_time != context.current:
+            raise RuntimeError("official transit notice delivery released at the wrong time")
+        mara = self.world.agents[self.focal_id]
+        if mara.location != "workplace":
+            return
+        published = self.official_transit_notice_events.pop(work.item_id)
+        observation = deliver(
+            self.event_log, mara,
+            event_id=published.event_id,
+            source="workplace transit notice board",
+            delivery_tick=context.current.total_minutes,
+            details={
+                "evidence_kind": "official_transit_claim",
+                "artifact_id": published.details["artifact_id"],
+                "version_id": published.details["version_id"],
+                "route": published.details["route"],
+                "service_interval_id": published.details["service_interval_id"],
+                "asserted_status": published.details["asserted_status"],
+                "proposition": published.details["proposition"],
+                "asserted_value": published.details["asserted_value"],
+            },
+        )
+        self._schedule_understanding(
+            observation,
+            context,
+            _MARA_OFFICIAL_TRANSIT_UNDERSTANDING_UPDATE,
         )
 
     def deliver_ilan_transit_observation(
@@ -432,19 +591,31 @@ class TransitService:
         if ilan.location not in _ILAN_TRANSIT_OBSERVATION_LOCATIONS:
             return
         source_event = self.transit_change_events[work.item_id]
+        details: dict[str, object] = {
+            "evidence_kind": "transit_service_status",
+            "route": "workplace-home",
+            "current_status": source_event.details["current_status"],
+            "proposition": (
+                "workplace-home tram service is "
+                f"{source_event.details['current_status']}"
+            ),
+            "asserted_value": (
+                1 if source_event.details["current_status"] == "reduced" else 0
+            ),
+        }
+        if self.include_conflicting_transit_accounts:
+            details.update(
+                {
+                    "service_interval_id": _TRANSIT_SERVICE_INTERVAL_ID,
+                    "asserted_status": source_event.details["current_status"],
+                }
+            )
         observation = deliver(
-            self.event_log,
-            ilan,
+            self.event_log, ilan,
             event_id=source_event.event_id,
             source="workplace transit service terminal",
             delivery_tick=context.current.total_minutes,
-            details={
-                "evidence_kind": "transit_service_status",
-                "route": "workplace-home",
-                "current_status": source_event.details["current_status"],
-                "proposition": "workplace-home tram service is reduced",
-                "asserted_value": 1,
-            },
+            details=details,
         )
         context.request_decision(
             actor_id=ilan.agent_id,
@@ -484,7 +655,6 @@ class TransitService:
             observation,
             context,
             _MARA_TRANSIT_UNDERSTANDING_UPDATE,
-            interruptible=True,
         )
 
     def _schedule_understanding(
@@ -492,8 +662,6 @@ class TransitService:
         observation: Observation,
         context: DayWorkContext,
         kind: str,
-        *,
-        interruptible: bool,
     ) -> None:
         item_id = f"mara-understanding-{observation.observation_id}"
         self.delivered_observations[item_id] = observation
@@ -505,7 +673,8 @@ class TransitService:
                 kind=kind,
             )
         )
-        if self.focal_active and interruptible:
+        # Busy actors retain evidence until the pending action releases them.
+        if self.focal_active and observation.agent_id not in self.pending_actions:
             context.request_decision(
                 actor_id=observation.agent_id,
                 due_time=context.current,

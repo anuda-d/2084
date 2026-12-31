@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from simulation.actions import (
@@ -17,6 +17,7 @@ from simulation.agents import (
     AgentState,
     AgentView,
 )
+from simulation.delivery import deliver
 from simulation.events import Event, EventLog
 from simulation.runtime.dispatcher import DayWorkContext, DayWorkHandler
 from simulation.runtime.eligibility import (
@@ -31,6 +32,63 @@ _MARA_TRAVEL_COMPLETION = "autonomous_day_mara_travel_completion"
 _MARA_REST_COMPLETION = "autonomous_day_mara_rest_completion"
 _MARA_WORK_COMPLETION = "autonomous_day_mara_work_completion"
 _MARA_HOUSEHOLD_COMPLETION = "autonomous_day_mara_household_completion"
+
+
+MARA_OBLIGATION_DEADLINE = "autonomous_day_mara_obligation_deadline"
+_MARA_OBLIGATION_OUTCOME_DELIVERY = (
+    "autonomous_day_mara_obligation_outcome_delivery"
+)
+_MARA_TRAVEL_DURATION_BY_SERVICE_STATUS = {"normal": 30, "reduced": 60}
+
+
+@dataclass(frozen=True)
+class MaraObligationDeadline:
+    """One finite authored condition for an existing Mara obligation."""
+
+    obligation: str
+    activity_kind: Literal["work", "household"]
+    required_location: Literal["workplace", "home"]
+    deadline_minute: int
+
+
+# This opt-in configuration is deliberately local to the consequential-choice
+# scenario. A 10:31 workplace deadline lets the pre-testimony morning shift
+# finish in time, while a decision after the 08:31 conflict does not. A 10:30
+# household deadline makes a later equivalent travel-duration comparison able
+# to cross the deadline without changing the required household activity.
+_DEADLINE_GOVERNED_MARA_OBLIGATIONS = (
+    MaraObligationDeadline(
+        obligation="workplace shift",
+        activity_kind="work",
+        required_location="workplace",
+        deadline_minute=10 * 60 + 31,
+    ),
+    MaraObligationDeadline(
+        obligation="household time",
+        activity_kind="household",
+        required_location="home",
+        deadline_minute=10 * 60 + 30,
+    ),
+)
+
+
+# This separate opt-in profile creates a post-testimony choice in which either
+# ordinary activity can still fulfill its own obligation.  It does not alter
+# the tighter profile used by the accepted physical-transit comparison.
+_CONSEQUENTIAL_CHOICE_TRADEOFF_MARA_OBLIGATIONS = (
+    MaraObligationDeadline(
+        obligation="workplace shift",
+        activity_kind="work",
+        required_location="workplace",
+        deadline_minute=10 * 60 + 32,
+    ),
+    MaraObligationDeadline(
+        obligation="household time",
+        activity_kind="household",
+        required_location="home",
+        deadline_minute=10 * 60 + 32,
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -142,6 +200,14 @@ class RoutineActions:
     event_log: EventLog
     pending_actions: dict[str, PendingAction]
     focal_id: str
+    obligation_deadlines: dict[str, MaraObligationDeadline]
+    obligation_deadlines_by_item_id: dict[str, MaraObligationDeadline]
+    include_obligation_outcome_delivery: bool
+    include_service_dependent_travel: bool
+    focal_active: bool
+    obligation_outcomes: dict[str, Event] = field(default_factory=dict)
+    obligation_outcome_delivery_events: dict[str, Event] = field(default_factory=dict)
+    travel_departures: dict[str, dict[str, object]] = field(default_factory=dict)
     on_validation: Callable[[Event, bool], None] | None = None
     on_result: Callable[[ActionResult], None] | None = None
     action_count: int = 0
@@ -163,7 +229,11 @@ class RoutineActions:
         )
 
     def handlers(self) -> dict[str, DayWorkHandler]:
-        return {activity.handler: self.complete for activity in _ACTIVITIES.values()}
+        return {
+            **{activity.handler: self.complete for activity in _ACTIVITIES.values()},
+            MARA_OBLIGATION_DEADLINE: self.resolve_mara_obligation_deadline,
+            _MARA_OBLIGATION_OUTCOME_DELIVERY: self.deliver_mara_obligation_outcome,
+        }
 
     def append_mara_result(
         self,
@@ -304,12 +374,6 @@ class RoutineActions:
         mara.last_attempt = attempt
         mara.action_history.append(attempt)
         reason = self._rejection_reason(mara, attempt)
-        if self.on_validation is not None:
-            self.on_validation(attempted, reason is None)
-        if reason is not None:
-            self.reject_mara_attempt(attempt, attempted, reason)
-            return
-
         scheduled_rest = (
             not safe_failure
             and any(
@@ -318,7 +382,27 @@ class RoutineActions:
             )
             and mara.location == "home"
         )
-        if attempt.kind == "wait" and not scheduled_rest:
+        departure = None
+        completion_time = None
+        if reason is None and (attempt.kind != "wait" or scheduled_rest):
+            activity = _ACTIVITIES[attempt.kind]
+            duration = activity.duration_minutes
+            if attempt.kind == "travel" and self.include_service_dependent_travel:
+                status = self.world.institution.records["tram_service"]
+                duration = _MARA_TRAVEL_DURATION_BY_SERVICE_STATUS[status]
+                departure = {
+                    "duration_minutes": duration,
+                    "service_status_at_departure": status,
+                }
+            completion_time = context.current.plus_minutes(duration)
+            if completion_time > context.end:
+                reason = "action cannot complete before the day boundary"
+        if self.on_validation is not None:
+            self.on_validation(attempted, reason is None)
+        if reason is not None:
+            self.reject_mara_attempt(attempt, attempted, reason)
+            return
+        if completion_time is None:
             completed = self.event_log.record(
                 tick=context.current.total_minutes,
                 kind="wait_completed",
@@ -336,8 +420,8 @@ class RoutineActions:
             )
             return
 
-        activity = _ACTIVITIES[attempt.kind]
-        completion_time = context.current.plus_minutes(activity.duration_minutes)
+        if departure is not None:
+            self.travel_departures[action_id] = departure
         self.pending_actions[self.focal_id] = PendingAction(
             action_id=action_id,
             attempt_event_id=attempted.event_id,
@@ -370,6 +454,8 @@ class RoutineActions:
                 raise RuntimeError("Mara travel is missing its destination")
             mara.location = destination
             details = {"destination": destination}
+            if self.include_service_dependent_travel:
+                details.update(self.travel_departures.pop(pending.action_id))
         else:
             details = {
                 "location": mara.location,
@@ -392,7 +478,13 @@ class RoutineActions:
             status="completed",
         )
         rule = AUTONOMOUS_DAY_MARA_ACTION_CONTINUITY_RULES[pending.attempt.kind]
-        if rule.obligation is not None and rule.obligation in mara.obligations:
+        if (
+            rule.obligation is not None
+            and rule.obligation in mara.obligations
+            and self.resolve_mara_fulfilled_obligation(
+                obligation=rule.obligation, activity_kind=pending.attempt.kind, completed=completed
+            )
+        ):
             mara.obligations = tuple(
                 item for item in mara.obligations if item != rule.obligation
             )
@@ -407,3 +499,135 @@ class RoutineActions:
                 source_id=completed.event_id,
             ),
         )
+
+    def resolve_mara_fulfilled_obligation(
+        self,
+        *,
+        obligation: str,
+        activity_kind: Literal["work", "household"],
+        completed: Event,
+    ) -> bool:
+        """Append one fulfilled outcome, never replacing a deadline outcome."""
+
+        if not self.obligation_deadlines:
+            return True
+        deadline = self.obligation_deadlines[obligation]
+        mara = self.world.agents[self.focal_id]
+        if deadline.activity_kind != activity_kind:
+            raise RuntimeError("obligation activity kind does not match its rule")
+        if deadline.required_location != mara.location:
+            raise RuntimeError("obligation activity location does not match its rule")
+        if obligation in self.obligation_outcomes:
+            return False
+        if completed.tick >= deadline.deadline_minute:
+            raise RuntimeError("deadline outcome was not resolved before activity")
+        fulfilled = self.event_log.record(
+            tick=completed.tick,
+            kind="obligation_fulfilled",
+            actor_id=self.focal_id,
+            action_id=completed.action_id,
+            caused_by=(completed.event_id,),
+            details={
+                "obligation": obligation,
+                "required_action_kind": deadline.activity_kind,
+                "required_location": deadline.required_location,
+                "deadline_tick": deadline.deadline_minute,
+                "location_at_resolution": mara.location,
+            },
+        )
+        self.obligation_outcomes[obligation] = fulfilled
+        return True
+
+    def resolve_mara_obligation_deadline(
+        self,
+        work: ScheduledWork,
+        context: DayWorkContext,
+    ) -> None:
+        """Resolve a still-pending obligation before same-minute completions."""
+
+        deadline = self.obligation_deadlines_by_item_id[work.item_id]
+        if work.due_time != context.current:
+            raise RuntimeError("Mara obligation deadline released at the wrong time")
+        if deadline.deadline_minute != context.current.total_minutes:
+            raise RuntimeError("Mara obligation deadline has the wrong configured tick")
+        if deadline.obligation in self.obligation_outcomes:
+            return
+        mara = self.world.agents[self.focal_id]
+        missed = self.event_log.record(
+            tick=context.current.total_minutes,
+            kind="obligation_missed",
+            actor_id=self.focal_id,
+            details={
+                "obligation": deadline.obligation,
+                "required_action_kind": deadline.activity_kind,
+                "required_location": deadline.required_location,
+                "deadline_tick": deadline.deadline_minute,
+                "location_at_resolution": mara.location,
+            },
+        )
+        self.obligation_outcomes[deadline.obligation] = missed
+        if self.include_obligation_outcome_delivery:
+            delivery_item_id = (
+                f"mara-obligation-outcome-delivery-{missed.event_id}"
+            )
+            self.obligation_outcome_delivery_events[delivery_item_id] = missed
+            context.schedule(
+                ScheduledWork(
+                    item_id=delivery_item_id,
+                    due_time=context.current,
+                    phase=TemporalPhase.OBSERVATION_DELIVERY,
+                    kind=_MARA_OBLIGATION_OUTCOME_DELIVERY,
+                )
+            )
+
+    def deliver_mara_obligation_outcome(
+        self,
+        work: ScheduledWork,
+        context: DayWorkContext,
+    ) -> None:
+        """Deliver Mara's own deadline result without exposing world state."""
+
+        if work.due_time != context.current:
+            raise RuntimeError("obligation outcome delivery released at the wrong time")
+        missed = self.obligation_outcome_delivery_events.pop(work.item_id)
+        if (
+            missed.kind != "obligation_missed"
+            or missed.actor_id != self.focal_id
+            or missed.tick != context.current.total_minutes
+        ):
+            raise RuntimeError("obligation outcome source is invalid")
+        obligation = missed.details.get("obligation")
+        deadline_tick = missed.details.get("deadline_tick")
+        required_action_kind = missed.details.get("required_action_kind")
+        required_location = missed.details.get("required_location")
+        if (
+            not isinstance(obligation, str)
+            or not isinstance(deadline_tick, int)
+            or not isinstance(required_action_kind, str)
+            or not isinstance(required_location, str)
+        ):
+            raise RuntimeError("obligation outcome source lacks safe details")
+        mara = self.world.agents[self.focal_id]
+        observation = deliver(
+            self.event_log, mara,
+            event_id=missed.event_id,
+            source="Mara's personal obligation schedule",
+            delivery_tick=context.current.total_minutes,
+            details={
+                "evidence_kind": "obligation_outcome",
+                "obligation": obligation,
+                "outcome": "missed",
+                "deadline_tick": deadline_tick,
+                "required_action_kind": required_action_kind,
+                "required_location": required_location,
+            },
+        )
+        if self.focal_active and self.focal_id not in self.pending_actions:
+            context.request_decision(
+                actor_id=mara.agent_id,
+                due_time=context.current,
+                trigger=DecisionTrigger(
+                    kind=DecisionTriggerKind.OBSERVATION_DELIVERED,
+                    source_id=observation.observation_id,
+                ),
+            )
