@@ -131,6 +131,16 @@ def _matches_parameter_shape(value: object, shape: str) -> bool:
     raise ValueError(f"unknown action parameter shape: {shape}")
 
 
+def unexpected_parameter_error(kind: str, parameters: Mapping[str, object]) -> str | None:
+    """Check names independently of access, evidence and rule-specific validation."""
+    contract = ACTION_PARAMETER_CONTRACTS[kind]
+    allowed = set(contract.required) | set(contract.optional)
+    unexpected = sorted(set(parameters) - allowed)
+    if unexpected:
+        return f"{kind} contains unexpected parameters: " + ", ".join(unexpected)
+    return None
+
+
 def action_parameter_shape_error(
     kind: str, parameters: Mapping[str, object]
 ) -> str | None:
@@ -139,10 +149,8 @@ def action_parameter_shape_error(
     missing = sorted(set(contract.required) - set(parameters))
     if missing:
         return f"{kind} is missing required parameters: " + ", ".join(missing)
-    allowed = set(contract.required) | set(contract.optional)
-    unexpected = sorted(set(parameters) - allowed)
-    if unexpected:
-        return f"{kind} contains unexpected parameters: " + ", ".join(unexpected)
+    if reason := unexpected_parameter_error(kind, parameters):
+        return reason
     shapes = {**contract.required, **contract.optional}
     for name in sorted(parameters):
         if not _matches_parameter_shape(parameters[name], shapes[name]):

@@ -14,19 +14,15 @@ import subprocess
 from typing import Callable, Mapping
 from urllib.parse import urlsplit
 
-from policies.mara_harness import MaraHarness
-from policies.model_focal_policy import RecordedDecisionArchive
-from policies.ollama_client import OLLAMA_MAX_RESPONSE_BYTES, OllamaDecisionClient
-from scenarios.autonomous_day import (
-    AD12_OLLAMA_MODEL,
-    MARA_ID,
-    AutonomousDay,
-    autonomous_day_inspector_data,
-    build_autonomous_day,
-    render_autonomous_day,
-)
+from policies.mara.harness import MaraHarness
+from policies.clients.recorded import RecordedDecisionArchive
+from policies.clients.ollama import OLLAMA_MAX_RESPONSE_BYTES, OllamaDecisionClient
+from scenarios.autonomous_day import AD12_OLLAMA_MODEL, MARA_ID, build_autonomous_day
+from simulation.daily_life import AutonomousDay
+from observer.day_inspector import autonomous_day_inspector_data
+from observer.day_terminal import render_autonomous_day
 from simulation.agents import serialize_private_decision_records
-from simulation.day_runtime import DayRunSummary, MAX_MODEL_DECISION_CALLS_PER_DAY
+from simulation.runtime.dispatcher import DayRunSummary, MAX_MODEL_DECISION_CALLS_PER_DAY
 
 
 AUDIT_SCHEMA_VERSION = 1

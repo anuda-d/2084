@@ -1,4 +1,5 @@
 import json
+from simulation.agents import MAX_RESTRICTED_DECISION_INPUT_BYTES
 from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -11,16 +12,13 @@ from urllib.error import URLError
 
 from observer.inspector import render_inspector
 from observer.terminal import render_terminal
-from policies.mara_decision_request import (
-    MAX_RESTRICTED_DECISION_INPUT_BYTES,
+from policies.mara.request import (
     restricted_decision_input_size_bytes,
 )
-from policies.model_focal_policy import (
-    ModelFocalPolicy,
-    RestrictedInputTooLargeError,
-    model_input_from_view,
-)
-from policies.ollama_client import (
+from policies.mara.choice import ModelFocalPolicy
+from policies.mara.ports import RestrictedInputTooLargeError
+from policies.mara.context import model_input_from_view
+from policies.clients.ollama import (
     OLLAMA_NUM_CTX,
     OLLAMA_MAX_TIMEOUT_SECONDS,
     OLLAMA_MAX_RESPONSE_BYTES,

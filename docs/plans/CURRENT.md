@@ -2,9 +2,9 @@
 
 ## One Simulation Runtime
 
-Both the short ration scenario and the accelerated day should run on one deterministic scheduler.
+Both the short ration scenario and the accelerated day run on one deterministic scheduler.
 Keep world resolution, observation delivery, actor memory, policy choice and presentation separate.
-The [architecture](../main/ARCHITECTURE.md) describes those boundaries and the [refactor goal](single-simulation-runtime/GOAL.md) defines what completion requires.
+The [architecture](../main/ARCHITECTURE.md) describes those boundaries and the [refactor goal](single-simulation-runtime/GOAL.md) lists the behavior covered by the checks.
 
 Mara's personality, fears and starting feelings remain open for the owner.
 Use the existing character files as regression inputs.

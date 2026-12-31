@@ -5,34 +5,27 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from unittest.mock import patch
 
-from policies.mara_harness import MaraHarness
-from policies.ollama_client import OllamaDecisionClient
-from scenarios.autonomous_day import (
+from policies.mara.harness import MaraHarness
+from policies.clients.ollama import OllamaDecisionClient
+from simulation.world.routine import (
     AUTONOMOUS_DAY_MARA_ACTION_CONTINUITY_RULES,
     AUTONOMOUS_DAY_MARA_RESOLVER_KINDS,
-    ILAN_ID,
-    MARA_ID,
-    _focal_update_sort_key,
     autonomous_day_mara_valid_actions,
-    autonomous_day_inspector_data,
-    build_autonomous_day,
-    main,
-    render_autonomous_day,
 )
-from policies.model_focal_policy import (
-    RecordedDecisionArchive,
-    RecordedDecisionError,
-    model_input_from_view,
-)
-from policies.mara_decision_request import MAX_RESTRICTED_DECISION_INPUT_BYTES
+from scenarios.autonomous_day import ILAN_ID, MARA_ID, build_autonomous_day, main
+from observer.day_terminal import _focal_update_sort_key, render_autonomous_day
+from observer.day_inspector import autonomous_day_inspector_data
+from policies.clients.recorded import RecordedDecisionArchive, RecordedDecisionError
+from policies.mara.context import model_input_from_view
 from simulation.actions import ActionAttempt, ActionResult
 from simulation.agents import (
+    MAX_RESTRICTED_DECISION_INPUT_BYTES,
     ActionContinuityRequirement,
     MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES,
 )
-from simulation.decision_eligibility import DecisionTrigger, DecisionTriggerKind
-from simulation.scheduling import ScheduledWork, TemporalPhase
-from simulation.time import SimulatedTime
+from simulation.runtime.eligibility import DecisionTrigger, DecisionTriggerKind
+from simulation.runtime.scheduling import ScheduledWork, TemporalPhase
+from simulation.runtime.time import SimulatedTime
 
 
 class _SequenceClient:
@@ -218,7 +211,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
             }
 
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             pre_client_day = build_autonomous_day(
@@ -867,7 +860,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
         )
 
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             summary = day.run()
@@ -900,7 +893,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
             ),
         )
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             replay_summary = replay.run()

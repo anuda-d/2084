@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from policies.mara_harness import MaraHarness
-from policies.model_focal_policy import RecordedDecisionArchive
-from policies.ollama_client import OllamaDecisionClient, OllamaHttpResponse
+from policies.mara.harness import MaraHarness
+from policies.clients.recorded import RecordedDecisionArchive
+from policies.clients.ollama import OllamaDecisionClient, OllamaHttpResponse
 from scenarios.autonomous_day import build_autonomous_day
 from scenarios.autonomous_day_audit import (
     AD12_OLLAMA_MODEL_DIGEST,

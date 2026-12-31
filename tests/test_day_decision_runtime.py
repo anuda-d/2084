@@ -1,12 +1,12 @@
 import unittest
 
-from simulation.day_runtime import AcceleratedDayRuntime
-from simulation.decision_eligibility import (
+from simulation.runtime.dispatcher import AcceleratedDayRuntime
+from simulation.runtime.eligibility import (
     SAFE_FAILURE_RETRY_MINUTES,
     DecisionTrigger,
     DecisionTriggerKind,
 )
-from simulation.time import MINUTES_PER_DAY, SimulatedTime
+from simulation.runtime.time import MINUTES_PER_DAY, SimulatedTime
 
 
 class AcceleratedDayDecisionRuntimeTests(unittest.TestCase):

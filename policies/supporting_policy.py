@@ -1,31 +1,9 @@
 """Small schedule/reactive policies for supporting characters."""
 
 from dataclasses import dataclass
-from typing import Protocol
 
-from simulation.actions import ActionAttempt, ActionResult
-from simulation.agents import AgentView
-from simulation.decision_eligibility import DecisionTrigger
-from simulation.events import Observation
-
-
-@dataclass(frozen=True)
-class TransitStatementView:
-    """Finite actor-safe input for one supporting transit statement choice."""
-
-    tick: int
-    agent_id: str
-    location: str
-    observations: tuple[Observation, ...]
-    action_results: tuple[ActionResult, ...]
-    triggers: tuple[DecisionTrigger, ...]
-    addressable_actor_ids: tuple[str, ...]
-    valid_actions: tuple[str, ...]
-
-
-class TransitStatementDecisionPolicy(Protocol):
-    def choose(self, view: TransitStatementView) -> ActionAttempt:
-        ...
+from simulation.actions import ActionAttempt
+from simulation.agents import AgentView, TransitStatementView
 
 
 @dataclass(frozen=True)

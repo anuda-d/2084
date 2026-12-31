@@ -4,23 +4,21 @@ import unittest
 
 from observer.inspector import render_inspector
 from observer.terminal import render_terminal
-from policies.model_focal_policy import (
+from policies.mara.context import (
     DECISION_HISTORY_PROJECTION_KIND,
     MAX_RETAINED_ACTION_RESULT_KIND_SUMMARIES,
     MAX_RETAINED_ACTION_ATTEMPT_KIND_SUMMARIES,
     MAX_RETAINED_DECISION_HISTORY_ENTRIES,
     MAX_RETAINED_EXPLICIT_RELEVANT_ACTIONS,
     MAX_RESTRICTED_CONTINUITY_ENTRIES,
-    ModelFocalPolicy,
     RESTRICTED_CONTINUITY_PROJECTION_KIND,
-    ModelUnavailableError,
-    RecordedDecisionClient,
-    RecordedDecisionError,
-    StructuredChoiceError,
     model_input_from_view,
-    structured_choice_to_attempt,
 )
-from policies.mara_decision_request import restricted_decision_input_size_bytes
+from policies.mara.choice import ModelFocalPolicy
+from policies.mara.ports import ModelUnavailableError
+from policies.clients.recorded import RecordedDecisionClient, RecordedDecisionError
+from policies.mara.schema import StructuredChoiceError, structured_choice_to_attempt
+from policies.mara.request import restricted_decision_input_size_bytes
 from scenarios.first_day import CLERK_ID, CO_WORKER_ID, FOCAL_AGENT_ID, build_first_day
 from simulation.actions import ActionAttempt, ActionResult
 from simulation.agents import (
@@ -33,7 +31,7 @@ from simulation.agents import (
     serialize_private_decision_records,
     validate_private_decision_record_retention,
 )
-from simulation.beliefs import Belief
+from simulation.agents.beliefs import Belief
 from simulation.events import Observation, freeze_mapping, to_plain_data
 
 
@@ -343,14 +341,14 @@ class ModelFocalPolicyTests(unittest.TestCase):
             validate_private_decision_record_retention((exact,)),
             MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES,
         )
-        simulation._retain_decision_records((exact,))
+        simulation._journal.retain((exact,))
         self.assertEqual(simulation.decision_records, (exact,))
         self.assertEqual(
             simulation.private_decision_records_bytes,
             MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES,
         )
         with self.assertRaises(PrivateDecisionRecordLimitError) as raised:
-            simulation._retain_decision_records((overflow,))
+            simulation._journal.retain((overflow,))
         self.assertEqual(
             raised.exception.attempted_bytes,
             MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES + 1,
@@ -408,7 +406,7 @@ class ModelFocalPolicyTests(unittest.TestCase):
             explanation="attempt work without an oversized record",
             decision_reason="exercise private-record preflight",
         )
-        reserve_bytes = preflight._decision_record_resolution_reserve_bytes(
+        reserve_bytes = preflight._journal.resolution_reserve(
             prospective_attempt
         )
         with self.assertRaises(PrivateDecisionRecordLimitError) as preflight_error:
@@ -444,7 +442,7 @@ class ModelFocalPolicyTests(unittest.TestCase):
                     preflight._event_log.observations
                 ),
                 "action_result_count_at_failure": len(
-                    preflight._action_results
+                    preflight._actions.results
                 ),
             },
         )
@@ -481,7 +479,7 @@ class ModelFocalPolicyTests(unittest.TestCase):
                 * (MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES - base_bytes)
             },
         )
-        simulation._retain_decision_records((exact,))
+        simulation._journal.retain((exact,))
         simulation.step()
         focal = simulation.world.agents[FOCAL_AGENT_ID]
         events_before = simulation.events
@@ -501,15 +499,15 @@ class ModelFocalPolicyTests(unittest.TestCase):
                 for event in simulation.events[len(events_before):]
             )
         )
-        self.assertIn(FOCAL_AGENT_ID, simulation._pending)
+        self.assertIn(FOCAL_AGENT_ID, simulation._actions.pending)
         self.assertFalse(simulation.is_complete)
         self.assertEqual(simulation.runtime_failure.last_committed_tick, 2)
         self.assertEqual(simulation.runtime_failure.failed_tick, 3)
         failed_boundary = (
             simulation.tick,
             simulation.events,
-            tuple(simulation._action_results),
-            dict(simulation._pending),
+            tuple(simulation._actions.results),
+            dict(simulation._actions.pending),
         )
         with self.assertRaisesRegex(RuntimeError, "stopped after a runtime failure"):
             simulation.step()
@@ -517,8 +515,8 @@ class ModelFocalPolicyTests(unittest.TestCase):
             (
                 simulation.tick,
                 simulation.events,
-                tuple(simulation._action_results),
-                dict(simulation._pending),
+                tuple(simulation._actions.results),
+                dict(simulation._actions.pending),
             ),
             failed_boundary,
         )

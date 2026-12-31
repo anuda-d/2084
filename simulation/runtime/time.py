@@ -78,15 +78,17 @@ class SimulatedTime:
         }
 
 
-class SimulatedDayClock:
-    """Own monotonic advancement from one explicit start to one day boundary."""
+class SimulatedClock:
+    """Advance monotonically over the interval configured by the running scenario."""
 
-    def __init__(self, start: SimulatedTime) -> None:
+    def __init__(self, start: SimulatedTime, *, duration_minutes: int) -> None:
         if not isinstance(start, SimulatedTime):
             raise TypeError("start must be SimulatedTime")
+        if _non_negative_integer(duration_minutes, "duration_minutes") == 0:
+            raise ValueError("duration_minutes must be positive")
         self._start = start
         self._current = start
-        self._end = start.plus_minutes(MINUTES_PER_DAY)
+        self._end = start.plus_minutes(duration_minutes)
 
     @property
     def start(self) -> SimulatedTime:
@@ -122,6 +124,13 @@ class SimulatedDayClock:
             "start": self._start.to_data(),
             "current": self._current.to_data(),
             "end": self._end.to_data(),
-            "duration_minutes": MINUTES_PER_DAY,
+            "duration_minutes": self.end.total_minutes - self.start.total_minutes,
             "reached_end_boundary": self.is_complete,
         }
+
+
+class SimulatedDayClock(SimulatedClock):
+    """The accelerated scenario always spans exactly 1,440 minutes."""
+
+    def __init__(self, start: SimulatedTime) -> None:
+        super().__init__(start, duration_minutes=MINUTES_PER_DAY)

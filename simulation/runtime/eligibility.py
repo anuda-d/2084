@@ -1,12 +1,12 @@
-"""Explicit decision-trigger eligibility for the accelerated-day successor."""
+"""Coalesce time- and evidence-based requests for an actor to choose."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
 
-from simulation.scheduling import ScheduledWork, TemporalAgenda, TemporalPhase
-from simulation.time import SimulatedTime
+from simulation.runtime.scheduling import ScheduledWork, TemporalAgenda, TemporalPhase
+from simulation.runtime.time import SimulatedTime
 
 
 SAFE_FAILURE_RETRY_MINUTES = 30

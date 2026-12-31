@@ -6,13 +6,14 @@
 Watch what she learns, what she checks in private, what she says in public and what each choice costs her.
 Mara's personality and initial feelings are open design questions.
 
-[See how the world works, where Mara's harness fits and the proposed repository layout](docs/main/ARCHITECTURE.md)
+[See how the world works, where Mara's harness fits and the repository layout](docs/main/ARCHITECTURE.md)
 
 The project takes thematic inspiration from George Orwell's *Nineteen Eighty-Four*, especially its treatment of lived experience, public behavior, and official accounts.
 
-The [active architecture goal](docs/plans/single-simulation-runtime/GOAL.md) brings the two existing scenarios onto one simulation runtime.
+The two scenarios share [one dispatcher](simulation/runtime/dispatcher.py).
+To start with the world, follow a [tram service change from the authority to Mara](docs/main/ARCHITECTURE.md#how-news-reaches-mara).
 
-## Run the two prototypes
+## Run the two scenarios
 
 Both examples use Python 3 from the repository root with no third-party runtime dependencies.
 
@@ -123,15 +124,18 @@ python3 -m scenarios.autonomous_day_audit /private/tmp/2084-ad12-live
 ## Repository map
 
 ```text
-scenarios/    Runnable worlds and their command-line entry points
-simulation/   Time, world state, actions, events, records, and understanding
-policies/     Deterministic rules and Mara's restricted model boundary
-characters/   Mara's versioned profile and reusable decision skill
-observer/     The focal-safe terminal view and omniscient inspector
-tests/        Regression, boundary, privacy, replay, and audit evidence
-docs/         Product direction, architecture, goals, and verified progress
-experiments/  Older prototypes retained as historical evidence
-scripts/      Repository checks
+scenarios/             Runnable worlds and their command-line entry points
+simulation/runtime/    The shared scheduler and clock
+simulation/world/      Access, action resolution, objects and institutions
+simulation/agents/     Restricted views, actor memory and decision contracts
+policies/mara/         Mara's harness, context builder and choice validation
+policies/clients/      Scripted, recorded and local model decision clients
+characters/            Mara's versioned profile and reusable decision skill
+observer/              The focal-safe terminal view and omniscient inspector
+tests/                 Regression, boundary, privacy, replay, and audit evidence
+docs/                  Product direction, architecture, and project scope
+experiments/           Older prototypes retained as historical evidence
+scripts/               Repository checks
 ```
 
 Run the repository checks from the root.
@@ -143,7 +147,7 @@ Run the repository checks from the root.
 ## Read next
 
 - [Core Construct](docs/main/CORE_CONSTRUCT.md) defines the intended experience and thematic boundaries.
-- [Architecture](docs/main/ARCHITECTURE.md) traces a decision and maps today's code to the proposed design.
+- [Architecture](docs/main/ARCHITECTURE.md) traces a decision and maps the modules that implement it.
 - [UI Architecture](docs/main/UI_ARCHITECTURE.md) records the terminal surfaces and future interface direction.
-- [Current project scope](docs/plans/CURRENT.md) describes the shared runtime refactor.
+- [Current project scope](docs/plans/CURRENT.md) links the runtime goal and its acceptance checks.
 - [Design References](docs/main/DESIGN_REFERENCES.md) documents transferable ideas and the boundaries against copying them wholesale.

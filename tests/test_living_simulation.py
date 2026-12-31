@@ -6,7 +6,7 @@ from dataclasses import FrozenInstanceError, fields, replace
 
 from simulation.actions import ACTION_KINDS, ActionAttempt, ActionResult
 from simulation.agents import AgentView
-from simulation.institutions import InstitutionView
+from simulation.world.institutions import InstitutionView
 from simulation.events import freeze_mapping
 from observer.inspector import render_inspector
 from observer.terminal import render_terminal
@@ -23,6 +23,64 @@ from scenarios.first_day import (
 
 
 class LivingSimulationStepTests(unittest.TestCase):
+    def test_first_day_dispatches_causal_phases_and_skips_busy_actors(self):
+        simulation = build_first_day(seed=42)
+        simulation.run(max_ticks=3)
+        summary = simulation._runtime.summary()
+
+        self.assertEqual(summary.current.total_minutes, 3)
+        phases = [
+            item.phase for item in summary.executed_work if item.due_time.total_minutes == 3
+        ]
+        self.assertEqual(phases, [
+            "scheduled_world", "action_completion", "observation_delivery",
+            "understanding_update", "decision", "decision", "decision", "projection",
+        ])
+        decisions = summary.consumed_decisions
+        self.assertEqual(
+            [d.actor_id for d in decisions if d.due_time.total_minutes == 3],
+            sorted((FOCAL_AGENT_ID, CO_WORKER_ID, CLERK_ID)),
+        )
+        self.assertFalse(any(
+            d.actor_id == FOCAL_AGENT_ID and d.due_time.total_minutes == 2
+            for d in decisions
+        ))
+
+    def test_absolute_limits_and_steps_reproduce_uninterrupted_evidence(self):
+        reference = build_first_day(seed=42)
+        reference.run(max_ticks=30)
+        resumed = build_first_day(seed=42)
+        self.assertEqual(resumed.step(), reference.snapshot_at(1))
+        self.assertEqual(resumed.run(max_ticks=10), reference.snapshots[:10])
+        self.assertEqual(resumed.run(max_ticks=6), reference.snapshots[:10])
+        self.assertEqual(resumed.run(max_ticks=27), reference.snapshots[:27])
+        self.assertEqual(resumed.step(), reference.snapshot_at(28))
+        self.assertTrue(resumed.is_complete)
+        self.assertEqual(resumed.run(max_ticks=30), reference.snapshots)
+        self.assertEqual(resumed.history_data(), reference.history_data())
+        self.assertEqual(resumed.inspector_state(), reference.inspector_state())
+        self.assertEqual(resumed._runtime.summary(), reference._runtime.summary())
+        with self.assertRaisesRegex(RuntimeError, "scenario is complete"):
+            resumed.step()
+
+    def test_waiting_policy_still_chooses_at_the_configured_tick_limit(self):
+        calls = []
+
+        class Idle:
+            def choose(self, view):
+                calls.append(view.tick)
+                return ActionAttempt(
+                    actor_id=view.agent_id, kind="wait", explanation="wait at home"
+                )
+
+        simulation = build_first_day(seed=42, focal_policy=Idle())
+        simulation.run(max_ticks=10000)
+        self.assertEqual(calls, list(range(1, 31)))
+        self.assertEqual(simulation.tick, 30)
+        self.assertFalse(simulation.is_complete)
+        with self.assertRaisesRegex(RuntimeError, "configured tick limit"):
+            simulation.step()
+
     def test_first_step_records_travel_attempt_without_teleporting(self):
         simulation = build_first_day(seed=42)
 

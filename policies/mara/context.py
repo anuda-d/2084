@@ -1,37 +1,23 @@
-"""Strict boundary between structured model output and an action attempt."""
+"""Project delivered evidence, continuity and available actions into bounded model input."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
-import hashlib
-import hmac
-import json
-from typing import Protocol
+from dataclasses import replace
 
-from policies.mara_decision_request import (
-    DecisionAuthorshipIdentity,
-    restricted_decision_input_size_bytes,
-)
 from simulation.actions import (
     ACTION_PARAMETER_CONTRACTS,
     ActionAttempt,
+    ActionResult,
     action_parameter_contract_data,
-    action_parameter_shape_error,
 )
-from simulation.agents import (
-    ActionContinuityRequirement,
-    AgentView,
-    PolicyDecisionRecord,
-)
-from simulation.events import freeze_mapping, to_plain_data
-
+from simulation.agents import ActionContinuityRequirement, AgentView
+from simulation.events import to_plain_data
 
 MAX_RETAINED_DECISION_HISTORY_ENTRIES = 16
 MAX_RETAINED_ACTION_ATTEMPT_KIND_SUMMARIES = len(ACTION_PARAMETER_CONTRACTS)
 _ACTION_RESULT_CONTINUITY_STATUSES = frozenset(("completed", "rejected"))
-MAX_RETAINED_ACTION_RESULT_KIND_SUMMARIES = (
-    len(ACTION_PARAMETER_CONTRACTS) * len(_ACTION_RESULT_CONTINUITY_STATUSES)
+MAX_RETAINED_ACTION_RESULT_KIND_SUMMARIES = len(ACTION_PARAMETER_CONTRACTS) * len(
+    _ACTION_RESULT_CONTINUITY_STATUSES
 )
 MAX_RETAINED_EXPLICIT_RELEVANT_ACTIONS = 8
 DECISION_HISTORY_PROJECTION_KIND = "recent_window_with_explicit_action_requirements_v4"
@@ -39,205 +25,7 @@ MAX_RESTRICTED_CONTINUITY_ENTRIES = 64
 RESTRICTED_CONTINUITY_PROJECTION_KIND = "complete_source_linked_window_v0"
 
 
-class StructuredChoiceError(ValueError):
-    """A model-like value does not satisfy the attempted-action schema."""
-
-
-class ModelUnavailableError(RuntimeError):
-    """A configured model client explicitly reports that it is unavailable."""
-
-
-class RestrictedInputTooLargeError(RuntimeError):
-    """A provider adapter refused a restricted input above its approved ceiling."""
-
-
-class RecordedDecisionError(RuntimeError):
-    """Recorded decision data cannot be applied to the current restricted input."""
-
-
-class _RecordedSafeFailure(RuntimeError):
-    """A replayed record preserves one prior explicit model failure."""
-
-    def __init__(
-        self,
-        *,
-        failure_kind: str,
-        failure_type: str,
-        provider_call_attempted: bool,
-    ) -> None:
-        self.failure_kind = failure_kind
-        self.failure_type = failure_type
-        self.provider_call_attempted = provider_call_attempted
-
-
-@dataclass(frozen=True)
-class RecordedDecisionArchive:
-    """Private, integrity-sealed evidence for one recorded decision replay.
-
-    The caller retains the verification key separately from this archive. That
-    lets replay reject a changed record before it can become an attempted
-    action, without placing key material or the seal in objective history.
-    This detects modification only while the key remains trusted; it is not a
-    provenance claim about a party that controls that key.
-    """
-
-    records: tuple[PolicyDecisionRecord, ...]
-    integrity_digest: str
-
-    @classmethod
-    def seal(
-        cls,
-        records: tuple[PolicyDecisionRecord, ...],
-        *,
-        integrity_key: bytes,
-    ) -> RecordedDecisionArchive:
-        """Create detached replay evidence authenticated by a caller-held key."""
-        frozen_records = tuple(records)
-        return cls(
-            records=frozen_records,
-            integrity_digest=_recorded_archive_digest(frozen_records, integrity_key),
-        )
-
-    def verify(self, *, integrity_key: bytes) -> None:
-        """Fail closed when private replay evidence no longer matches its seal."""
-        expected_digest = _recorded_archive_digest(self.records, integrity_key)
-        if not hmac.compare_digest(self.integrity_digest, expected_digest):
-            raise RecordedDecisionError("recorded decision archive integrity mismatch")
-
-
-class _InvalidStructuredAttemptError(StructuredChoiceError):
-    """A response cannot describe one supported attempted action."""
-
-
-class ModelDecisionClient(Protocol):
-    """Narrow source of one choice from detached restricted model input."""
-
-    def choose(self, model_input: Mapping[str, object]) -> object:
-        ...
-
-
-def _recorded_archive_digest(
-    records: tuple[PolicyDecisionRecord, ...], integrity_key: bytes
-) -> str:
-    if not isinstance(integrity_key, bytes) or not integrity_key:
-        raise RecordedDecisionError(
-            "recorded decision archive requires a non-empty verification key"
-        )
-    serialized_records = "[" + ",".join(
-        _canonical_record_data(record) for record in records
-    ) + "]"
-    return hmac.new(
-        integrity_key,
-        serialized_records.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-
-
-def _canonical_record_data(record: PolicyDecisionRecord) -> str:
-    return json.dumps(
-        record.to_data(),
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    )
-
-
-class RecordedDecisionClient:
-    """Replay detached decision records without calling a model provider."""
-
-    def __init__(self, records: tuple[Mapping[str, object], ...]) -> None:
-        frozen_records = []
-        for index, record in enumerate(records):
-            if not isinstance(record, Mapping):
-                raise RecordedDecisionError(
-                    f"recorded decision {index} must be an object"
-                )
-            model_input = record.get("model_input")
-            status = record.get("status")
-            if not isinstance(model_input, Mapping):
-                raise RecordedDecisionError(
-                    f"recorded decision {index} has no restricted input"
-                )
-            if status == "selected":
-                if not isinstance(record.get("structured_response"), Mapping):
-                    raise RecordedDecisionError(
-                        f"recorded decision {index} has no structured response"
-                    )
-            elif status == "failed":
-                if not isinstance(record.get("attempted_action"), Mapping):
-                    raise RecordedDecisionError(
-                        f"recorded decision {index} has no safe attempted action"
-                    )
-            else:
-                raise RecordedDecisionError(
-                    f"recorded decision {index} has unsupported status"
-                )
-            try:
-                frozen_record = freeze_mapping(record)
-                _validate_recorded_choice(frozen_record, index)
-            except (KeyError, TypeError, ValueError, RecursionError) as error:
-                raise RecordedDecisionError(
-                    f"recorded decision {index} is invalid: {error}"
-                ) from error
-            frozen_records.append(frozen_record)
-        self._records = tuple(frozen_records)
-        self._index = 0
-
-    @classmethod
-    def from_records(
-        cls, records: tuple[PolicyDecisionRecord, ...]
-    ) -> RecordedDecisionClient:
-        return cls(tuple(record.to_data() for record in records))
-
-    @classmethod
-    def from_archive(
-        cls,
-        archive: RecordedDecisionArchive,
-        *,
-        integrity_key: bytes,
-    ) -> RecordedDecisionClient:
-        """Construct replay only after its caller-held integrity seal verifies."""
-        archive.verify(integrity_key=integrity_key)
-        return cls.from_records(archive.records)
-
-    @property
-    def consumed_count(self) -> int:
-        return self._index
-
-    @property
-    def remaining_count(self) -> int:
-        return len(self._records) - self._index
-
-    def choose(self, model_input: Mapping[str, object]) -> object:
-        if self._index >= len(self._records):
-            raise RecordedDecisionError("recorded decisions are exhausted")
-        record = self._records[self._index]
-        expected_input = to_plain_data(record["model_input"])
-        if to_plain_data(freeze_mapping(model_input)) != expected_input:
-            raise RecordedDecisionError(
-                f"recorded decision input mismatch at index {self._index}"
-            )
-        if record["status"] == "failed":
-            failure_kind = record["failure_kind"]
-            failure_type = record["failure_type"]
-            if not isinstance(failure_kind, str) or not isinstance(failure_type, str):
-                raise RecordedDecisionError(
-                    "recorded safe failure is missing failure evidence"
-                )
-            self._index += 1
-            raise _RecordedSafeFailure(
-                failure_kind=failure_kind,
-                failure_type=failure_type,
-                provider_call_attempted=bool(
-                    record.get("provider_call_attempted", False)
-                ),
-            )
-        response = _recorded_choice(record)
-        self._index += 1
-        return to_plain_data(response)
-
-
-def _attempt_data(attempt: ActionAttempt | None) -> dict[str, object] | None:
+def attempt_data(attempt: ActionAttempt | None) -> dict[str, object] | None:
     if attempt is None:
         return None
     return {
@@ -330,10 +118,7 @@ def _decision_history_data(view: AgentView) -> dict[str, object]:
             requirement.attempt_event_id, []
         )
         attempt_index = requirement.action_history_index
-        if (
-            not matching_result_indexes
-            or attempt_index >= len(view.action_history)
-        ):
+        if not matching_result_indexes or attempt_index >= len(view.action_history):
             missing_requirement_sources += 1
             continue
         if (
@@ -355,9 +140,7 @@ def _decision_history_data(view: AgentView) -> dict[str, object]:
             or result.attempt_event_id != requirement.attempt_event_id
             or result.action_kind != attempt.kind
             or result.status != "completed"
-            or len(
-                result_indexes_by_outcome_event_id.get(result.outcome_event_id, [])
-            )
+            or len(result_indexes_by_outcome_event_id.get(result.outcome_event_id, []))
             != 1
             or requirement.state_value in view.obligations
         ):
@@ -412,16 +195,12 @@ def _decision_history_data(view: AgentView) -> dict[str, object]:
             "omitted_results": len(view.action_results) - len(results),
             "explicit_relevant_actions": len(requirements),
             "included_explicit_relevant_actions": len(included_requirements),
-            "missing_explicit_relevant_action_sources": (
-                missing_requirement_sources
-            ),
-            "invalid_explicit_relevant_action_requirements": (
-                invalid_requirements
-            ),
+            "missing_explicit_relevant_action_sources": (missing_requirement_sources),
+            "invalid_explicit_relevant_action_requirements": (invalid_requirements),
             "complete": requirement_closure_complete,
         },
-        "last_attempt": _attempt_data(view.last_attempt),
-        "attempts": [_attempt_data(attempt) for attempt in attempts],
+        "last_attempt": attempt_data(view.last_attempt),
+        "attempts": [attempt_data(attempt) for attempt in attempts],
         "results": [
             {
                 "action_id": result.action_id,
@@ -447,7 +226,7 @@ def _decision_history_data(view: AgentView) -> dict[str, object]:
                 "attempt": {
                     "action_id": requirement.action_id,
                     "attempt_event_id": requirement.attempt_event_id,
-                    **(_attempt_data(attempt) or {}),
+                    **(attempt_data(attempt) or {}),
                 },
                 "result": {
                     "action_id": result.action_id,
@@ -494,9 +273,7 @@ def _restricted_continuity_view(
         for observation_id in entry.source_observation_ids
     )
     if view.contextual_stance is not None:
-        required_observation_ids.update(
-            view.contextual_stance.source_observation_ids
-        )
+        required_observation_ids.update(view.contextual_stance.source_observation_ids)
     collections = {
         "delivered_observations": view.observations,
         "beliefs": view.beliefs,
@@ -598,9 +375,9 @@ def _restricted_continuity_view(
                 view.contextual_stance.source_claim_id
                 in {claim.claim_id for claim in projected["interpreted_claims"]}
                 and view.contextual_stance.source_trace_id in trace_ids
-                and set(
-                    view.contextual_stance.source_observation_ids
-                ).issubset(delivered_ids)
+                and set(view.contextual_stance.source_observation_ids).issubset(
+                    delivered_ids
+                )
             )
         )
     )
@@ -615,9 +392,7 @@ def _restricted_continuity_view(
             beliefs=projected["beliefs"],
             memory_traces=projected["memory_traces"],
             interpreted_claims=projected["interpreted_claims"],
-            accessible_diary_entry_count=len(
-                projected["accessible_diary_entries"]
-            ),
+            accessible_diary_entry_count=len(projected["accessible_diary_entries"]),
             accessible_diary_entries=projected["accessible_diary_entries"],
         ),
         {
@@ -639,9 +414,7 @@ def _grounded_claim_options(view: AgentView) -> list[dict[str, object]]:
                 "source_id": belief.belief_id,
                 "proposition": belief.proposition,
                 "asserted_value": belief.asserted_value,
-                "evidence_observation_ids": list(
-                    belief.source_observation_ids
-                ),
+                "evidence_observation_ids": list(belief.source_observation_ids),
                 "private_belief_id": belief.belief_id,
             }
         )
@@ -664,9 +437,7 @@ def _grounded_claim_options(view: AgentView) -> list[dict[str, object]]:
 
 
 def _action_affordances(view: AgentView) -> dict[str, dict[str, object]]:
-    delivered_ids = [
-        observation.observation_id for observation in view.observations
-    ]
+    delivered_ids = [observation.observation_id for observation in view.observations]
     claim_options = _grounded_claim_options(view)
     pressure_options = [
         {
@@ -691,9 +462,7 @@ def _action_affordances(view: AgentView) -> dict[str, dict[str, object]]:
     affordances = {
         "travel": {
             "currently_applicable": bool(view.reachable_destinations),
-            "parameter_options": {
-                "destination": list(view.reachable_destinations)
-            },
+            "parameter_options": {"destination": list(view.reachable_destinations)},
         },
         "work": {
             "currently_applicable": view.work_action_available,
@@ -742,7 +511,7 @@ def _action_affordances(view: AgentView) -> dict[str, dict[str, object]]:
         },
         "wait": {"currently_applicable": True, "parameter_options": {}},
     }
-    if "household" in view.valid_actions:
+    if "household" in view.decision_vocabulary:
         affordances["household"] = {
             "currently_applicable": view.household_action_available,
             "parameter_options": {},
@@ -866,378 +635,15 @@ def model_input_from_view(view: AgentView) -> dict[str, object]:
             ),
         },
         "action_contract": {
-            "supported_kinds": list(view.valid_actions),
+            "supported_kinds": list(view.decision_vocabulary),
             "currently_applicable_kinds": [
                 kind
-                for kind in view.valid_actions
+                for kind in view.decision_vocabulary
                 if affordances[kind]["currently_applicable"]
             ],
             "parameters_by_kind": action_parameter_contract_data(
-                view.valid_actions
+                view.decision_vocabulary
             ),
             "affordances_by_kind": affordances,
         },
     }
-
-
-class ModelFocalPolicy:
-    """Use a model-compatible client as the focal character's chooser."""
-
-    def __init__(
-        self,
-        client: ModelDecisionClient,
-        *,
-        configuration_id: str,
-        authorship_identity: DecisionAuthorshipIdentity | None = None,
-    ) -> None:
-        if not isinstance(configuration_id, str) or not configuration_id.strip():
-            raise ValueError("configuration_id must be a non-empty string")
-        self._client = client
-        self._configuration_id = configuration_id
-        self._authorship_identity = (
-            freeze_mapping(authorship_identity.to_data())
-            if authorship_identity is not None
-            else None
-        )
-        self._decision_record: PolicyDecisionRecord | None = None
-
-    def choose(self, view: AgentView) -> ActionAttempt:
-        self._decision_record = None
-        model_input = model_input_from_view(view)
-        recorded_input = freeze_mapping(model_input)
-        model_input_bytes = restricted_decision_input_size_bytes(recorded_input)
-        continuity_projection = model_input["continuity_projection"]
-        if (
-            not continuity_projection["complete"]
-            or not model_input["decision_history"]["projection"]["complete"]
-        ):
-            if isinstance(self._client, RecordedDecisionClient):
-                try:
-                    self._client.choose(model_input)
-                except _RecordedSafeFailure as error:
-                    if (
-                        error.failure_kind != "continuity_projection_incomplete"
-                        or error.failure_type
-                        != "RestrictedContinuityProjectionError"
-                    ):
-                        raise RecordedDecisionError(
-                            "recorded incomplete continuity failure does not match"
-                        ) from error
-                else:
-                    raise RecordedDecisionError(
-                        "recorded selected decision has incomplete continuity"
-                    )
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "continuity_projection_incomplete",
-                "RestrictedContinuityProjectionError",
-                provider_call_attempted=False,
-            )
-        try:
-            response = self._client.choose(model_input)
-        except _RecordedSafeFailure as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                error.failure_kind,
-                error.failure_type,
-                provider_call_attempted=error.provider_call_attempted,
-            )
-        except RestrictedInputTooLargeError as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "restricted_input_too_large",
-                type(error).__name__,
-                provider_call_attempted=False,
-            )
-        except TimeoutError as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "timeout",
-                type(error).__name__,
-                provider_call_attempted=True,
-            )
-        except ModelUnavailableError as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "unavailable_model",
-                type(error).__name__,
-                provider_call_attempted=True,
-            )
-        try:
-            attempt = structured_choice_to_attempt(view, response)
-        except _InvalidStructuredAttemptError as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "invalid_attempt",
-                type(error).__name__,
-                provider_call_attempted=True,
-            )
-        except StructuredChoiceError as error:
-            return self._safe_failure(
-                view,
-                recorded_input,
-                model_input_bytes,
-                "malformed_response",
-                type(error).__name__,
-                provider_call_attempted=True,
-            )
-        self._decision_record = PolicyDecisionRecord(
-            decision_id=f"model-decision-{view.agent_id}-{view.tick:04d}",
-            tick=view.tick,
-            agent_id=view.agent_id,
-            policy_kind="model",
-            configuration_id=self._configuration_id,
-            status="selected",
-            model_input=recorded_input,
-            model_input_bytes=model_input_bytes,
-            structured_response=response,
-            attempted_action=_attempt_data(attempt) or {},
-            attempted_action_kind=attempt.kind,
-            authorship_identity=self._authorship_identity,
-            provider_call_attempted=True,
-        )
-        return attempt
-
-    def _safe_failure(
-        self,
-        view: AgentView,
-        model_input: Mapping[str, object],
-        model_input_bytes: int,
-        failure_kind: str,
-        failure_type: str,
-        *,
-        provider_call_attempted: bool,
-    ) -> ActionAttempt:
-        attempt = ActionAttempt(
-            actor_id=view.agent_id,
-            kind="wait",
-            parameters={},
-            explanation="wait because no valid model decision is available",
-            decision_reason=f"model decision failed safely: {failure_kind}",
-        )
-        self._decision_record = PolicyDecisionRecord(
-            decision_id=f"model-decision-{view.agent_id}-{view.tick:04d}",
-            tick=view.tick,
-            agent_id=view.agent_id,
-            policy_kind="model",
-            configuration_id=self._configuration_id,
-            status="failed",
-            model_input=model_input,
-            model_input_bytes=model_input_bytes,
-            structured_response=None,
-            attempted_action=_attempt_data(attempt) or {},
-            authorship_identity=self._authorship_identity,
-            failure_kind=failure_kind,
-            failure_type=failure_type,
-            provider_call_attempted=provider_call_attempted,
-            attempted_action_kind=attempt.kind,
-        )
-        return attempt
-
-    def take_decision_record(self) -> PolicyDecisionRecord | None:
-        record = self._decision_record
-        self._decision_record = None
-        return record
-
-
-_CHOICE_FIELDS = frozenset(
-    {"kind", "parameters", "explanation", "decision_reason"}
-)
-
-
-def _validate_parameter_value(value: object, active_container_ids: set[int]) -> None:
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return
-    if isinstance(value, Mapping):
-        container_id = id(value)
-        if container_id in active_container_ids:
-            raise _InvalidStructuredAttemptError(
-                "structured choice parameters cannot be cyclic"
-            )
-        active_container_ids.add(container_id)
-        try:
-            for key, item in value.items():
-                if not isinstance(key, str):
-                    raise _InvalidStructuredAttemptError(
-                        "structured choice parameter fields must be strings"
-                    )
-                _validate_parameter_value(item, active_container_ids)
-        finally:
-            active_container_ids.remove(container_id)
-        return
-    if isinstance(value, (list, tuple)):
-        container_id = id(value)
-        if container_id in active_container_ids:
-            raise _InvalidStructuredAttemptError(
-                "structured choice parameters cannot be cyclic"
-            )
-        active_container_ids.add(container_id)
-        try:
-            for item in value:
-                _validate_parameter_value(item, active_container_ids)
-        finally:
-            active_container_ids.remove(container_id)
-        return
-    raise _InvalidStructuredAttemptError(
-        f"unsupported structured choice parameter value: {type(value).__name__}"
-    )
-
-
-def _recorded_choice(record: Mapping[str, object]) -> Mapping[str, object]:
-    if record["status"] == "selected":
-        response = record["structured_response"]
-        if not isinstance(response, Mapping):
-            raise RecordedDecisionError("selected record has no response")
-        return response
-    attempt = record["attempted_action"]
-    if not isinstance(attempt, Mapping):
-        raise RecordedDecisionError("failed record has no safe attempt")
-    return {
-        "kind": attempt["kind"],
-        "parameters": attempt["parameters"],
-        "explanation": attempt["explanation"],
-        "decision_reason": attempt["decision_reason"],
-    }
-
-
-def _validate_recorded_choice(
-    record: Mapping[str, object], index: int
-) -> None:
-    response = _recorded_choice(record)
-    if frozenset(response) != _CHOICE_FIELDS:
-        raise RecordedDecisionError("recorded response fields are not exact")
-    kind = response["kind"]
-    model_input = record["model_input"]
-    if not isinstance(kind, str) or not isinstance(model_input, Mapping):
-        raise RecordedDecisionError("recorded response kind is invalid")
-    action_contract = model_input.get("action_contract")
-    if not isinstance(action_contract, Mapping):
-        raise RecordedDecisionError("recorded input has no action contract")
-    character = model_input.get("character")
-    attempt = record.get("attempted_action")
-    if not isinstance(character, Mapping) or not isinstance(attempt, Mapping):
-        raise RecordedDecisionError("recorded action identity is incomplete")
-    if frozenset(attempt) != {
-        "actor_id",
-        "kind",
-        "parameters",
-        "explanation",
-        "decision_reason",
-    }:
-        raise RecordedDecisionError("recorded attempted action fields are not exact")
-    if attempt["actor_id"] != character.get("agent_id"):
-        raise RecordedDecisionError("recorded attempted action actor does not match")
-    projected_attempt = {
-        "kind": attempt["kind"],
-        "parameters": attempt["parameters"],
-        "explanation": attempt["explanation"],
-        "decision_reason": attempt["decision_reason"],
-    }
-    if to_plain_data(projected_attempt) != to_plain_data(response):
-        raise RecordedDecisionError("recorded response and attempted action disagree")
-    if record.get("attempted_action_kind") != kind:
-        raise RecordedDecisionError("recorded attempted action kind does not match")
-    if record["status"] == "failed":
-        failure_kind = record.get("failure_kind")
-        failure_type = record.get("failure_type")
-        if (
-            kind != "wait"
-            or to_plain_data(response["parameters"]) != {}
-            or response["explanation"]
-            != "wait because no valid model decision is available"
-            or not isinstance(failure_kind, str)
-            or not failure_kind
-            or not isinstance(failure_type, str)
-            or not failure_type
-            or response["decision_reason"]
-            != f"model decision failed safely: {failure_kind}"
-        ):
-            raise RecordedDecisionError("failed record is not the generated safe wait")
-    supported = action_contract.get("supported_kinds")
-    if not isinstance(supported, (list, tuple)) or kind not in supported:
-        raise RecordedDecisionError("recorded response kind is not supported")
-    parameters = response["parameters"]
-    if not isinstance(parameters, Mapping):
-        raise RecordedDecisionError("recorded response parameters are invalid")
-    _validate_parameter_value(parameters, set())
-    if parameter_error := action_parameter_shape_error(kind, parameters):
-        raise RecordedDecisionError(parameter_error)
-    for field in ("explanation", "decision_reason"):
-        value = response[field]
-        if not isinstance(value, str) or not value.strip():
-            raise RecordedDecisionError(f"recorded response {field} is empty")
-
-
-def structured_choice_to_attempt(
-    view: AgentView, response: object
-) -> ActionAttempt:
-    """Parse one exact structured choice without consulting or mutating the world."""
-    if not isinstance(response, Mapping):
-        raise StructuredChoiceError("structured choice must be an object")
-    if any(not isinstance(key, str) for key in response):
-        raise StructuredChoiceError("structured choice fields must be strings")
-
-    response_fields = frozenset(response)
-    if response_fields != _CHOICE_FIELDS:
-        missing = sorted(_CHOICE_FIELDS - response_fields)
-        unexpected = sorted(response_fields - _CHOICE_FIELDS)
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unexpected:
-            details.append("unexpected: " + ", ".join(unexpected))
-        raise StructuredChoiceError(
-            "invalid structured choice fields (" + "; ".join(details) + ")"
-        )
-
-    kind = response["kind"]
-    if not isinstance(kind, str) or kind not in view.valid_actions:
-        raise _InvalidStructuredAttemptError(
-            "structured choice kind is not supported"
-        )
-
-    parameters = response["parameters"]
-    if not isinstance(parameters, Mapping) or any(
-        not isinstance(key, str) for key in parameters
-    ):
-        raise _InvalidStructuredAttemptError(
-            "structured choice parameters must be an object"
-        )
-    try:
-        _validate_parameter_value(parameters, set())
-    except RecursionError as error:
-        raise _InvalidStructuredAttemptError(
-            "structured choice parameter nesting is too deep"
-        ) from error
-    if parameter_error := action_parameter_shape_error(kind, parameters):
-        raise _InvalidStructuredAttemptError(parameter_error)
-
-    explanation = response["explanation"]
-    if not isinstance(explanation, str) or not explanation.strip():
-        raise StructuredChoiceError("structured choice explanation must be non-empty")
-    decision_reason = response["decision_reason"]
-    if not isinstance(decision_reason, str) or not decision_reason.strip():
-        raise StructuredChoiceError("structured choice decision_reason must be non-empty")
-
-    try:
-        return ActionAttempt(
-            actor_id=view.agent_id,
-            kind=kind,
-            parameters=parameters,
-            explanation=explanation,
-            decision_reason=decision_reason,
-        )
-    except (TypeError, ValueError, RecursionError) as error:
-        raise _InvalidStructuredAttemptError(str(error)) from error

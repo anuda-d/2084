@@ -15,9 +15,8 @@ from simulation.events import freeze_mapping, to_plain_data
 DECISION_CONTRACT_VERSION = "mara-decision-v0"
 MARA_PROFILE_ID = "mara-profile-v0"
 CHOOSE_NEXT_ACTION_SKILL_ID = "choose-next-action-v0"
-MAX_RESTRICTED_DECISION_INPUT_BYTES = 48 * 1024
 
-_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _MARA_PROFILE_PATH = _REPOSITORY_ROOT / "characters/mara/profile-v0.md"
 _CHOOSE_NEXT_ACTION_SKILL_PATH = (
     _REPOSITORY_ROOT / "characters/mara/skills/choose-next-action-v0.md"

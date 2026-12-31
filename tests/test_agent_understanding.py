@@ -5,7 +5,7 @@ from policies.focal_policy import FocalPolicy
 from scenarios.first_day import CLERK_ID, CO_WORKER_ID, FOCAL_AGENT_ID, build_first_day
 from simulation.actions import ActionAttempt
 from simulation.events import Observation, freeze_mapping
-from simulation.understanding import (
+from simulation.agents.understanding import (
     select_private_diary_stance,
     select_public_counter_stance,
     trace_from_delivered_observation,

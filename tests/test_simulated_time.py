@@ -1,6 +1,6 @@
 import unittest
 
-from simulation.time import MINUTES_PER_DAY, SimulatedDayClock, SimulatedTime
+from simulation.runtime.time import MINUTES_PER_DAY, SimulatedDayClock, SimulatedTime
 
 
 class SimulatedTimeTests(unittest.TestCase):

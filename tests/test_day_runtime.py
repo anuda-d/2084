@@ -1,15 +1,58 @@
 import json
 import unittest
 
-from simulation.day_runtime import AcceleratedDayRuntime
-from simulation.decision_eligibility import DecisionTrigger, DecisionTriggerKind
-from simulation.scheduling import ScheduledWork, TemporalPhase
-from simulation.time import MINUTES_PER_DAY, SimulatedTime
+from simulation.runtime.dispatcher import AcceleratedDayRuntime
+from simulation.runtime.eligibility import DecisionTrigger, DecisionTriggerKind
+from simulation.runtime.scheduling import ScheduledWork, TemporalPhase
+from simulation.runtime.time import MINUTES_PER_DAY, SimulatedTime
 
 
 class AcceleratedDayRuntimeTests(unittest.TestCase):
     def _start(self) -> SimulatedTime:
         return SimulatedTime.from_day_time(day_index=5, hour=6, minute=30)
+
+    def test_bounded_dispatch_drains_all_phases_and_can_resume(self):
+        start = self._start()
+        check = start.plus_minutes(5)
+        later = start.plus_minutes(15)
+        handled = []
+
+        def record(work, context):
+            handled.append(work.item_id)
+            if work.item_id == "post":
+                context.schedule(ScheduledWork(
+                    "deliver", context.current, TemporalPhase.OBSERVATION_DELIVERY, "record"
+                ))
+
+        runtime = AcceleratedDayRuntime(start=start, handlers={"record": record})
+        runtime.schedule(ScheduledWork("post", check, TemporalPhase.SCHEDULED_WORLD, "record"))
+        runtime.schedule(ScheduledWork("later", later, TemporalPhase.SCHEDULED_WORLD, "record"))
+
+        runtime.dispatch_through(start)
+        self.assertEqual(runtime.current, start)
+        runtime.dispatch_through(check)
+        self.assertEqual(handled, ["post", "deliver"])
+        self.assertEqual(runtime.current, check)
+        self.assertFalse(runtime.is_registration_closed)
+        runtime.dispatch_through(later)
+        self.assertEqual(handled, ["post", "deliver", "later"])
+        runtime.dispatch_through(later.plus_minutes(5))
+        self.assertEqual(runtime.current, later)
+        self.assertEqual(runtime.run().current, runtime.end)
+        self.assertTrue(runtime.is_complete)
+        self.assertEqual(handled, ["post", "deliver", "later"])
+
+    def test_invalid_dispatch_boundary_leaves_the_day_usable(self):
+        runtime = AcceleratedDayRuntime(start=self._start(), handlers={})
+        with self.assertRaises(TypeError):
+            runtime.dispatch_through(1)
+        with self.assertRaises(ValueError):
+            runtime.dispatch_through(SimulatedTime(0))
+        with self.assertRaises(ValueError):
+            runtime.dispatch_through(runtime.end.plus_minutes(1))
+        self.assertEqual(runtime.current, runtime.start)
+        self.assertIsNone(runtime.runtime_failure)
+        self.assertTrue(runtime.run().reached_end_boundary)
 
     def test_empty_day_reaches_exact_end_with_one_quiet_span_and_closes(self):
         runtime = AcceleratedDayRuntime(start=self._start(), handlers={})

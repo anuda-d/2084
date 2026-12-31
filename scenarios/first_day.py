@@ -5,15 +5,16 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
-from policies.mara_harness import MaraHarness
+from policies.mara.harness import MaraHarness
 from simulation.agents import AgentState, DecisionPolicy
-from simulation.institutions import (
+from simulation.world.institutions import (
     InstitutionState,
     OfficialRecordPublication,
     OfficialRecordRewrite,
 )
-from simulation.engine import Simulation, SimulationRules
-from simulation.official_record import OfficialRecord
+from simulation.engine import Simulation
+from simulation.world.ration_rules import SimulationRules
+from simulation.world.official_record import OfficialRecord
 from simulation.world import PhysicalDiary, ResourceState, WorldState
 from policies.focal_policy import FocalPolicy
 from policies.institution_policy import InstitutionPolicy

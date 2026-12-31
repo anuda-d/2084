@@ -1,13 +1,13 @@
 import unittest
 
-from simulation.decision_eligibility import (
+from simulation.runtime.eligibility import (
     SAFE_FAILURE_RETRY_MINUTES,
     DecisionEligibility,
     DecisionTrigger,
     DecisionTriggerKind,
 )
-from simulation.scheduling import TemporalAgenda
-from simulation.time import SimulatedDayClock, SimulatedTime
+from simulation.runtime.scheduling import TemporalAgenda
+from simulation.runtime.time import SimulatedDayClock, SimulatedTime
 
 
 class DecisionEligibilityTests(unittest.TestCase):

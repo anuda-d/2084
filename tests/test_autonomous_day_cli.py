@@ -8,8 +8,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from policies.mara_harness import MaraHarness
-from policies.ollama_client import OllamaDecisionClient, OllamaHttpResponse
+from policies.mara.harness import MaraHarness
+from policies.clients.ollama import OllamaDecisionClient, OllamaHttpResponse
 from scenarios.autonomous_day import main
 from scenarios.autonomous_day_audit import (
     AD12_OLLAMA_MODEL_DIGEST,

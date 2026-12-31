@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from simulation.institutions import (
+from simulation.world.institutions import (
     InstitutionView,
     OfficialClaim,
     OfficialRecordPublication,

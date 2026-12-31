@@ -2,13 +2,7 @@
 __pycache__/
 *.py[cod]
 
-# Disposable harness artifacts
-/.unlazy/
+# Local previews and drafts
 /.playwright-cli/
 /output/
 /drafts/
-/handoff/
-/handoffs/
-/*HANDOFF*.md
-/*handoff*.md
-/GATES.md

@@ -1,19 +1,19 @@
 # Architecture
 
-**Approved architecture for 2084**
+**One runtime for 2084**
 
-Both prototypes should share one simulation runtime.
-The [active goal](../plans/single-simulation-runtime/GOAL.md) defines the refactor and the behaviors it must preserve.
+Both scenarios share one scheduler, one decision boundary and one append-only history per run.
+The [active goal](../plans/single-simulation-runtime/GOAL.md) defines the behavior covered by the regression suite.
 
-[Target repository](#target-repository) · [Mara's harness](#where-maraharness-fits) · [What to cut](#what-to-keep-and-what-to-cut) · [Current code](#current-implementation-map)
+[Repository map](#repository-map) · [Mara's harness](#where-maraharness-fits) · [Decision flow](#one-simulation-loop)
 
 ## One decision at the counter
 
-The daily routine and the ration encounter currently run through separate paths.
+The two scenarios ask different questions on the same runtime.
 
 - In [first_day](../../scenarios/first_day.py), Mara can read the ration schedule, remember incompatible versions, speak and keep a diary.
   The default [FocalPolicy](../../policies/focal_policy.py) scripts her response.
-  Before a model chooses, [a pressure threshold](../../simulation/understanding.py) can already select a public stance for its input.
+  Before a model chooses, [an existing pressure threshold](../../simulation/agents/understanding.py) can already select a public stance for its input.
 - In [autonomous_day](../../scenarios/autonomous_day.py), the world keeps time, other people act and testimony can reach Mara.
   Her available actions cover travel, work, household activity and waiting.
   She cannot use the ration office, diary or public speech in that scenario.
@@ -34,8 +34,8 @@ These timings describe a scripted route.
 
 ## One simulation loop
 
-Use a **modular monolith with ports and adapters**.
-Run one Python process with a deterministic clock and ordinary function calls.
+The design is a **modular monolith with ports and adapters**.
+One Python process advances simulated time and calls the rules registered by the scenario.
 A port is a small contract the simulation needs, such as choosing one action.
 The harness implements that contract for Mara, and its client can ask a model or replay a recorded choice.
 
@@ -66,6 +66,39 @@ Other people can finish work while Mara checks the record.
 | Decision policy | Chooses one attempted action from the actor's restricted view. |
 | Observer | Shows Mara's experience in the terminal and reconstructs the full run in a separate inspector. |
 
+### How time advances
+
+The [dispatcher](../../simulation/runtime/dispatcher.py) releases the next due phase from the [agenda](../../simulation/runtime/scheduling.py).
+Its [eligibility rules](../../simulation/runtime/eligibility.py) merge simultaneous reasons to wake an actor.
+Work is ordered by simulated time, causal phase and stable item ID.
+
+- The [ration run](../../simulation/engine.py) schedules the next tick after committing a focal snapshot.
+  `step()` asks the dispatcher for one more tick and `run(max_ticks=N)` supplies an absolute upper bound.
+  A busy actor can choose again after completion.
+  The scripted route finishes at tick 28, and other paths can use the full 30 ticks.
+  A configured office broadcast still accompanies the office's scheduled activity.
+- The [accelerated run](../../simulation/daily_life.py) jumps over quiet spans, wakes eligible actors and closes at minute 1,440.
+  Work due at the boundary can finish there.
+  New decisions must start before it.
+  The model budget is 128 decisions for a configured actor, including scheduled retries after safe failures.
+
+### How news reaches Mara
+
+At 08:30 the transit authority changes tram service.
+The [transit rules](../../simulation/world/transit.py) record the change and check who can receive it at a workplace terminal.
+Ilan can cite that observation in an attempted statement.
+The world validates his source and checks that he can address the recipient.
+When the statement reaches Mara one minute later, the world checks their locations again.
+If she has left, she misses it.
+
+Successful [delivery](../../simulation/delivery.py) writes a source-linked observation to the log and to the recipient.
+[Actor memory](../../simulation/agents/__init__.py) can then derive a trace and an interpreted claim.
+Eligible actors receive their own restricted views.
+If Mara attempts a trip, the world checks her route and schedules a completion.
+That completion changes her location and produces an action result.
+The [normal view](../../observer/day_terminal.py) can show her arrival.
+The [inspector](../../observer/day_inspector.py) can also trace the service change, what Ilan received and which decisions ran.
+
 ## Where MaraHarness fits
 
 ```text
@@ -74,11 +107,16 @@ AgentView -> MaraHarness.choose(view) -> ActionAttempt -> world resolution
                      +-> private decision record -> audit and replay
 ```
 
-Today [MaraHarness](../../policies/mara_harness.py) delegates one choice to [ModelFocalPolicy](../../policies/model_focal_policy.py).
+[MaraHarness](../../policies/mara/harness.py) delegates one choice to [ModelFocalPolicy](../../policies/mara/choice.py).
 That policy bounds and serializes the view, asks a decision client, parses the answer and records private evidence.
-For a live call the [request composer](../../policies/mara_decision_request.py) combines her [versioned profile](../../characters/mara/profile-v0.md), [decision skill](../../characters/mara/skills/choose-next-action-v0.md) and that view.
+For a live call the [request composer](../../policies/mara/request.py) combines her [versioned profile](../../characters/mara/profile-v0.md), [decision skill](../../characters/mara/skills/choose-next-action-v0.md) and that view.
 The simulation retains Mara's memory between calls, decides when to ask and resolves every attempt.
 A failed model call yields a marked safe wait.
+Both scenarios can also accept a plain policy implementing `choose(view)`.
+The simulation checks that the attempt belongs to the eligible actor before the world records it.
+A policy that supplies private evidence hands over one bounded decision record separately.
+The [decision journal](../../simulation/agents/journal.py) links the choice to validation and its eventual outcome.
+The terminal and objective history receive the public attempt and world result.
 
 ### The character boundary
 
@@ -87,46 +125,46 @@ The harness supplies the current view and translates one choice into an attempt.
 The owner has reserved Mara's personality, fears and initial feelings for a later decision.
 Keep the existing authored inputs, restricted view and scripted comparison behavior during this refactor.
 
-## Target repository
-
-These paths describe the proposed destination.
-The [implementation map](#current-implementation-map) lists the files that run today.
+## Repository map
 
 ```text
-2084/
-  scenarios/                         Build a run and inject its policies
-    ration_office.py                 People, places, deadlines and institutional rules
-  simulation/                        One clock and one authority over consequences
-    runtime/                         Agenda, eligibility and dispatch
-    world/                           Locations, stock, diary, official record and action rules
-    agents/                          Private state, memories, view and DecisionPolicy
-    delivery.py                      Which events reach each person and when
-    actions.py                       ActionAttempt, pending work and ActionResult
-    events.py                        EventLog and Observation
-  characters/mara/                   Versioned profile and choose-next-action skill
-  policies/
-    mara/                            MaraHarness, structured choice and request composer
-      harness.py                     Implements DecisionPolicy for Mara
-    clients/                         Ollama and recorded decision adapters
-    supporting_policy.py             Clerk and colleague rules with limited evidence
-    institution_policy.py            Office decisions within its authority
-  observer/
-    terminal.py                      Watch Mara
-    inspector.py                     Reconstruct a run
-    measures.py                      Read closed runs and compare elapsed times
-  tests/                             Rule, policy contract and scenario checks
-  docs/                              Product direction and architecture
-  scripts/                           Checks and repository tools
-  experiments/                       Historical evidence
+scenarios/                     World setup, schedules, policy wiring and commands
+  first_day.py                 Ration office, clerk, record changes and diary
+  autonomous_day.py            Daily obligations, coworker, tram service and wake times
+  autonomous_day_audit.py      Private bundle creation and offline reproduction
+simulation/
+  runtime/                     Clock, ordered work, actor eligibility and dispatch
+  world/                       Resources, official versions, institutions and actions
+    ration_day.py              Consultation, speech, travel, work, allocation and diary
+    routine.py                 Travel, work, rest and household consequences
+    transit.py                 Service announcements, local access and testimony
+  agents/                      Memory, belief, restricted inputs and policy contracts
+  events.py                    Append-only events and addressed observations
+  delivery.py                  Commit the visible facts to the recipient and log
+  actions.py                   Attempts, pending work, results and parameter contracts
+  engine.py                    Ration scenario phases, step, run and focal snapshots
+  daily_life.py                Accelerated actor choices and run state
+  day_evidence.py              Link completed dispatches to observer evidence
+characters/mara/               Versioned profile and reusable action skill
+policies/
+  mara/                        Harness, bounded context, client port and response schema
+  clients/                     Ollama, recorded playback and scripted comparison
+  supporting_policy.py         Decisions from coworkers' and clerks' restricted views
+  institution_policy.py        Authored office choices
+observer/
+  terminal.py, day_terminal.py Focal output
+  inspector.py, day_inspector.py   World history and private inspection
+  measures.py                  Model context counts
+tests/                         Scenario and boundary checks
+scripts/                       Local verification
+experiments/                   Historical prototypes
 ```
 
-The scenario wires concrete clients and actors together and supplies initial conditions.
-Only the simulation can commit a consequence.
-Supporting actors use the same delivery and validation rules as Mara.
-Keep access rules and costs with the actions they govern.
-Derive visible options from what the actor can know, using the same action contracts the world validates.
-Hidden conditions can still cause rejection.
-Adding a second counter changes office configuration, while changing the model affects the client wiring.
+The scenario chooses the cast, geography, schedule and concrete adapters.
+The simulation depends on policy contracts and owns every consequence.
+To change travel costs, edit the relevant world rule.
+To change what a person can know, follow the observation channel and its source links.
+To change the model provider, supply a decision client to the harness at scenario setup.
 
 ### SOLID in this codebase
 
@@ -138,11 +176,12 @@ Adding a second counter changes office configuration, while changing the model a
 | Interface segregation | Keep `DecisionPolicy.choose(AgentView) -> ActionAttempt` separate from optional `DecisionRecordSource.take_decision_record()`. |
 | Dependency inversion | The runtime asks a `DecisionPolicy` for an attempt and the model policy asks a `ModelDecisionClient` for one structured choice. |
 
-The scenario constructs the clock, the actors, their policies and the concrete model client.
-The simulation imports only the contracts it needs and stays independent of concrete policies, clients, scenarios and observers.
-Use the existing Python protocols at these boundaries and ordinary functions for the rules inside them.
-
 ## Observing a decision
+
+A policy can return one attempted action for the eligible actor.
+At a transit stop, Mara can wait or travel to the workplace.
+The model's saved choice vocabulary still recognizes household activity, with availability set to false.
+This keeps previously recorded inputs reproducible while the world enforces access.
 
 In the normal view the observer learns only what Mara can experience.
 The inspector can follow an attempt back to the exact observations available when she chose and forward to the world response.
@@ -151,172 +190,21 @@ The simulation supplies the evidence and leaves its interpretation open.
 
 ## What to keep and what to cut
 
-| Current code | Recommendation |
-| --- | --- |
-| [Accelerated day](../../simulation/day_runtime.py), scheduling and eligibility | Keep the causal phase order, time costs, bounded retries and exact day boundary as the single clock for new encounters. |
-| [First-day engine](../../simulation/engine.py) | Move ration, consultation, diary and speech rules to the day clock while keeping the scripted route as a regression fixture. |
-| [Autonomous day](../../scenarios/autonomous_day.py) | Move action resolution, restricted views and rendering out of the scenario so it only sets up the run. |
-| [Official record](../../simulation/official_record.py), [events](../../simulation/events.py) and [understanding](../../simulation/understanding.py) | Keep versions, append-only history and conflicting claims linked to their sources. |
-| [Focal policy](../../policies/focal_policy.py) and stance selection | Keep the authored comparison route and its existing stance rules available to their current callers. |
-| Harness and model policy | Preserve restricted input, structured parsing, failure waits and replay while moving provider setup to the scenario. |
-| Terminal, inspector, tests and audit tools | Keep focal privacy, witness access checks, evidence limits and recorded reproduction. |
-| Historical experiments and completed plans | Keep them available as reference outside the active simulation. |
+The two settings retain their distinct events, access checks, actions and authored comparisons.
+Each adapter schedules work with the dispatcher.
+A new encounter supplies initial state, work handlers and eligible actors.
 
-### Migration boundary
+Use [the event log](../../simulation/events.py) to establish what happened.
+Use [official versions](../../simulation/world/official_record.py) to establish what someone could read at the time.
+Use delivered observations to establish what they learned.
+The scripted counter route and the existing public conformity threshold demonstrate authored behavior.
+The question of when Mara will independently doubt or resist an order remains open.
 
-Each command supplies its original world, policies, schedule and available actions to the shared runtime.
-Compare the delivered versions, choices and outcomes at the same public boundary before removing superseded code.
-Keep the two CLI entry points and the evidence that explains their behavior.
+## Current implementation map
 
-## Prototype reference
-
-The sections below describe the running prototypes and their limits.
-The [development index](../plans/CURRENT.md) records the current project status.
-
-<details>
-<summary>Clock, decision scheduling, private evidence and replay in the current code</summary>
-
-## Implemented Time and Execution
-
-### Simulated-time primitive for the completed 24-hour goal
-
-The completed full-day work defines authoritative time as a non-negative integer count of whole simulated minutes.
-That integer is the sole ordering value; readable `Day N HH:MM` text is a projection and wall-clock time has no role.
-One `SimulatedDayClock` owns an explicit start, current time, and end at exactly start plus 1,440 minutes.
-It permits equal-time or forward advancement through that boundary and rejects backward or beyond-boundary movement.
-
-This primitive is not wired into legacy `Simulation.step()`.
-A `TemporalAgenda` can register uniquely identified work within the remaining day, order it by simulated minute, explicit causal phase, and stable identity, then move the day clock directly to the next due instant or the exact end boundary.
-The chosen successor equal-time order is scheduled world and institutional work, action completions, observation deliveries, understanding updates, then decisions.
-It releases only one phase at a time, so work caused by an earlier phase can enter a later phase before already-pending decisions are released.
-Once a phase has been released at a minute, inserting that phase or an earlier one is rejected.
-This seam returns due work; it does not execute it or fabricate intervening events.
-
-This chosen order is not an exact copy of every legacy path.
-In the legacy generic-broadcast path, institutional processing also delivers its broadcast before same-tick action completions.
-`first_day_v3` does not use that generic broadcast path.
-The successor agenda separates scheduled activity from observation delivery so those causal phases can remain explicit.
-
-The existing `first_day_v3` tick remains unchanged as regression evidence.
-The successor's offline command is a separate composition with its own exact 24-hour completion boundary; it does not redefine the legacy plot scenario.
-
-The successor `DecisionEligibility` seam places only five documented causes into the agenda's decision phase: initial activation, a terminal action result, a delivered observation, an explicit scheduled wake, or a safe-failure retry.
-Causes for one actor at one minute coalesce into one eligibility record.
-Time passage alone creates no record.
-Decision eligibility uses the half-open `[start, end)` day interval because no new attempted action can begin at the closed end boundary.
-The safe-failure cadence is one retry 30 simulated minutes later, with no retry if that instant would land at or beyond the day boundary.
-The successor consumes these records only at its dedicated composition decision handler; the legacy tick loop does not use this seam.
-
-An `AcceleratedDayRuntime` now provides the first isolated executor for these temporal seams.
-A composition registers handlers by authored work kind, and the runtime dispatches due batches through the agenda's causal phases.
-Handlers receive only current/end time and a validated scheduling method; they cannot advance time, release work, close registration, or re-enter the runtime through that interface.
-A composition may bind a time-advance observer; the autonomous day uses it only to synchronize `WorldState.tick` before due handlers execute and again at the final boundary.
-The runtime retains exact committed-work order and compact quiet spans, processes non-decision work due exactly at the end boundary, then closes the agenda against further registration.
-Decision eligibility remains end-exclusive even though the general agenda permits a final action completion or scheduled-world item at that instant.
-An unexpected handler or dispatch exception creates sanitized terminal evidence and freezes subsequent execution and registration to prevent false completion or retry mutation.
-It does not roll back handler side effects: append-only objective evidence from a handler that fails after mutation may remain outside the committed-work trace and requires direct history inspection.
-
-The runtime now owns the explicit decision-eligibility registry.
-A composition can request one of the five documented causes, and the runtime consumes the coalesced record in the decision phase before calling one dedicated decision handler.
-That handler can request the documented 30-minute safe-failure retry through its restricted context.
-Quiet advancement creates no handler call.
-
-A composition explicitly identifies any model-backed actor subject to the approved day budget.
-The runtime records decision-handler counts by actor, permits call 128, and turns a would-be call 129 into sanitized terminal failure before invoking the handler.
-Unmarked deterministic supporting actors are not silently assigned Mara's model-call ceiling.
-
-`scenarios.autonomous_day` is the first concrete full 24-hour successor composition hosted by this executor.
-Its authored schedule lets Ilan independently attempt a two-hour workplace shift at minute 480 and complete it at minute 600.
-Between those events, the district transit authority changes objective tram-service state at minute 510.
-These events append to the shared `EventLog` independently of Mara.
-The service change itself grants her no knowledge.
-A same-minute observation-phase delivery links the service-change evidence to Ilan only while he is at the authored workplace terminal.
-That committed delivery requests one non-model decision from an immutable transit-statement view containing only Ilan's actor-safe state, delivered evidence, current trigger, valid actions, and world-supplied addressability.
-The deterministic policy selects a cited statement when Mara is physically addressable or an ordinary wait otherwise, and the world separately validates and resolves the attempt.
-Statement validation requires the exact observation that triggered Ilan's decision, Ilan ownership, the authored workplace channel, the transit authority's source event, and strict structured action parameters before comparing the finite route, status, proposition, and assertion.
-A completed statement schedules one next-minute observation-delivery dispatch, which independently rechecks workplace co-location and only then appends a finite attributed testimony observation to Mara.
-Committed testimony then schedules one source-linked understanding update and, when Mara is idle and a focal policy is configured, one bounded decision in the subsequent same-minute phases.
-The trace and decision opportunity do not imply belief, agreement, or authority for the model to resolve its selected ordinary action.
-A separate observation-phase delivery at minute 660 links it to Mara only when she is physically at the authored home bulletin receiver; otherwise it remains undelivered.
-
-When an injected `MaraHarness` is configured, the successor gives it only Mara's restricted `AgentView` at documented eligibility points.
-Mara chooses attempted travel, workplace work, household activity, or an allowed `wait`; the composition validates and resolves those attempts, links the private decision evidence to their outcomes, and schedules only the resulting world-owned consequences.
-A scheduled-wake `wait` at home may be resolved as the world's 60-minute rest action; the model does not declare rest complete.
-The delivered bulletin updates source-linked understanding before any later restricted view.
-No choice receives objective history, another actor's private state, or authority to change time or resolve itself.
-The unconfigured default command is retained as a quiet offline composition check.
-An explicit scripted social comparison and recorded-replay tests exercise the same restricted Mara boundary without a live provider.
-
-The offline command `python3 -m scenarios.autonomous_day --seed 42` runs from `Day 0 00:00` through the exact `Day 1 00:00` boundary.
-Its unconfigured normal output presents the boundary, compact quiet spans, and Mara's accessible bulletin.
-A configured-harness run additionally presents world-confirmed focal activity without identifiers, private decision records, or hidden supporting activity.
-The explicit `--focal-policy scripted` command labels its authored deterministic decision source and presents the delivered Ilan testimony, Mara's resulting ordinary attempt, and the world-resolved consequence without a provider call.
-`--inspect` is explicitly omniscient.
-The composition is still a deliberately small world rather than a general schedule, employment, or social simulation; it proves an ordinary-day opportunity set, not one required dramatic route or generally believable live behavior.
-
-Adding `--inspect` replaces that focal projection with an explicitly omniscient JSON document.
-It includes the successful runtime work order and quiet spans, objective events and final state, agent-specific observations, action results, and exact counts for the narrow composition.
-When a terminal runtime failure occurs during a dispatch, it also places that uncommitted failed dispatch by its time, phase, and execution sequence.
-The composition records the objective-history boundary immediately before every dispatch, allowing the inspector to identify the events, observations, and action results appended by a failed dispatch without exposing its arbitrary identifier, kind, or exception material.
-
-```text
-The world and its systems advance
-        ↓
-Agents receive limited observations
-        ↓
-Agents update memories, beliefs, and plans
-        ↓
-Agents attempt available actions
-        ↓
-World rules resolve actions and conflicts
-        ↓
-Consequences affect people, institutions, and records
-        ↓
-The focal-character view presents only an appropriate projection
-```
-
-`Simulation.step()` currently performs this loop in a stable order:
-
-1. Increment the world tick.
-2. Apply a scheduled initial official-record publication, authorized record rewrite, then scheduled institutional claims and their broadcasts.
-  Publication and rewrite create objective evidence but no observation.
-3. Complete actions whose duration has elapsed.
-4. Deliver completion perceptions and queued prior-action outcomes.
-5. Update structured beliefs, source-linked understanding, and Mara's bounded contextual stance from newly delivered evidence.
-6. Ask each idle policy for one attempted action using a restricted view.
-7. Validate and resolve or schedule each attempt, linking any model decision evidence to validation and eventual outcome outside objective history.
-8. Retain a focal-character snapshot containing only admitted information.
-
-`Simulation.run()` repeatedly calls this boundary.
-The terminal command advances the loop automatically, while the engine remains discrete and world resolution remains deterministic for equal attempts.
-Scripted runs reproduce equal history from equal configuration and seed.
-Live model choices are not assumed deterministic; detached recorded decisions can be replayed through the same parser and resolver to reproduce world history without another provider call.
-There is no durable save/checkpoint format or user-facing replay command.
-
-</details>
-
-## Current Implementation Map
-
-- `scenarios/first_day.py` is the composition boundary.
-  It creates the world, policies, rules, schedules, and completion conditions.
-- `scenarios/autonomous_day.py` composes the exact 24-hour runtime, authored wider-world schedule, bounded Mara decision opportunities, causal evidence, normal presentation, and omniscient inspector data.
-- `scenarios/autonomous_day_audit.py` writes and independently verifies one private live-run artifact bundle without turning that bundle into objective simulation history.
-- `simulation/day_runtime.py`, `simulation/decision_eligibility.py`, `simulation/scheduling.py`, and `simulation/time.py` own simulated minutes, causal ordering, decision eligibility and exact day completion.
-- `simulation/world.py` contains mutable objective state.
-- `simulation/events.py` contains immutable append-only events and agent-specific observations with source links.
-- `simulation/official_record.py` currently owns one ration schedule's stable artifact identity, immutable versions, same-period revision lineage, and current-version pointer.
-- `simulation/agents.py` separates mutable agent state from the immutable restricted view supplied to a policy.
-- `simulation/beliefs.py` derives the currently supported structured beliefs and contradiction links.
-- `simulation/understanding.py` defines source-linked memory traces, interpreted claims, contextual stance, and inspectable stance transitions; the engine currently coordinates their updates.
-- `simulation/actions.py` defines immutable action attempts, pending actions, actor-safe terminal results, and the shared model action-parameter contract.
-- `policies/` selects attempts without receiving objective world resources, hidden history, or private state belonging to other agents.
-  The scripted focal policy remains the default; an explicit model-backed policy can use the single local Ollama adapter or detached recorded decisions.
-- `characters/mara/` contains the versioned authored profile and reusable choose-next-action skill used by the model-backed policy.
-- `policies/mara_harness.py` exposes the model-backed choice boundary through `choose(view)` and optional private evidence through `take_decision_record()`.
-- `policies/mara_decision_request.py`, `policies/model_focal_policy.py`, and `policies/ollama_client.py` compose the restricted request, enforce the structured choice boundary, record or replay decisions, and make the one supported live provider call.
-- `simulation/engine.py` currently centralizes scheduling, validation, resolution, perception delivery, belief updates, history export, completion, and focal projection.
-- `observer/terminal.py` accepts only focal snapshots.
-  The separate `observer/inspector.py` accepts the full simulation and is explicitly omniscient.
+The [repository map](#repository-map) and the [scenario commands](../../README.md) cover the running code.
+The [runtime goal](../plans/single-simulation-runtime/GOAL.md) lists the acceptance criteria.
+The [runtime contracts](../../tests/test_runtime_contracts.py) exercise both entry points and enforce dependency direction.
 
 <details>
 <summary>Earlier design proposals, implemented boundaries, scenario details and open questions</summary>
@@ -467,7 +355,7 @@ The model cannot author or clear the requirement.
 Missing, substituted, mismatched, duplicate, or more than eight active requirements make the projection incomplete before any provider call.
 Later voluntary repeats create no requirement; rejection changes no canonical state and remains available through bounded recent and latest-by-kind history.
 The omniscient growth evidence reports peak active and included requirement counts without exposing their private material.
-The successor executor separately enforces 128 decision-handler invocations for a marked model-bounded actor.
+The dispatcher separately enforces 128 decision-handler invocations for a marked model-bounded actor.
 Its default offline composition does not configure Mara's model policy, while an injected `MaraHarness` can exercise the same restricted boundary in tests and replay.
 
 An exception during `Simulation.step()` creates sanitized inspector-only runtime-failure evidence naming the failed tick and last committed snapshot.
@@ -559,7 +447,7 @@ The first-day scenario contains:
 - a basic physical diary;
 - autonomous step advancement, action durations, and a filtered focal view.
 
-The first-day scenario is a feasibility result rather than a general social simulation.
+The ration scenario is a scripted feasibility example.
 Its starting need, route, publication and rewrite timing, hidden resource commitment, pressure value, conformity threshold, policy priorities, and action durations are authored.
 The policies choose from delivered information, but the resulting day should not be presented as an emergent plot.
 
@@ -593,17 +481,17 @@ It does not provide a general schedule model, a dynamic social world, or a gener
 - Belief creation recognizes one structured allocation proposition with fixed confidence values.
   There is no memory decay or general inference.
 - Institutional reports and processing capacity are represented conceptually, but the current institution only applies the scheduled initial publication and one authored authorized rewrite.
-  The generic engine broadcast path remains, but the current scenario does not configure it.
+  The generic office broadcast path remains, but the current scenario does not configure it.
 - Official Record currently supports one structured initial ration-schedule publication, a location-gated consultation of version one, and an authorized same-period rewrite that retains lineage and moves the current pointer to version two.
   The consultation resolver recognizes accepted rewrite evidence, and the autonomous focal path later reconsults through configured access to receive version two without changing the retained version-one observation.
   Focused evidence also covers unauthorized and stale-target rejection without changing the current projection.
 - The allocation resolver records the two-unit physical handover as a separate, resource-identified objective consequence.
   Its later delivered outcome updates focal holdings without changing the published ration schedule.
 - Agent Understanding is deliberately bounded.
-  Its data types live in `simulation/understanding.py`, but transition logic remains coordinated by the large `Simulation` class and there is no memory decay, general inference, or model-authored canonical understanding.
+  Its data types live in `simulation/agents/understanding.py`, but transition logic remains coordinated by `RationUnderstanding` and there is no memory decay, general inference, or model-authored canonical understanding.
 - Claim and Provenance has not been extracted, and observation payloads still repeat proposition, value, source, and revision fields as mappings.
 - There is no Observation Delivery module: reach, delay, co-location, and recipient selection remain centralized in `Simulation`.
-- A simulation-owned seeded random generator exists, but the current path makes no random choice.
+- Scenarios preserve seed metadata and replay deterministic decisions.
 - The normal observer is terminal-only and read-only.
   There is no graphical UI, pause control, intervention, service layer, or always-running world.
 

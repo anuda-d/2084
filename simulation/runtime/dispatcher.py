@@ -1,19 +1,19 @@
-"""One-shot executor for an accelerated simulated day agenda."""
+"""Deterministic dispatch for a full day or a bounded part of it."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from simulation.decision_eligibility import (
+from simulation.runtime.eligibility import (
     DECISION_ELIGIBILITY_WORK_KIND,
     DecisionEligibility,
     DecisionTrigger,
     DecisionTriggerKind,
     EligibleDecision,
 )
-from simulation.scheduling import ScheduledWork, TemporalAgenda
-from simulation.time import SimulatedDayClock, SimulatedTime
+from simulation.runtime.scheduling import ScheduledWork, TemporalAgenda
+from simulation.runtime.time import SimulatedClock, SimulatedDayClock, SimulatedTime
 
 
 DayWorkHandler = Callable[[ScheduledWork, "DayWorkContext"], None]
@@ -247,13 +247,14 @@ class DayRunSummary:
 
 
 class AcceleratedDayRuntime:
-    """Dispatch registered work until exact day end or terminal failure."""
+    """Dispatch scheduled work in causal order up to a requested time or failure."""
 
     def __init__(
         self,
         *,
         start: SimulatedTime,
         handlers: Mapping[str, DayWorkHandler],
+        duration_minutes: int | None = None,
         decision_handler: DayDecisionHandler | None = None,
         model_backed_actor_ids: tuple[str, ...] = (),
         on_time_advanced: DayTimeObserver | None = None,
@@ -295,7 +296,11 @@ class AcceleratedDayRuntime:
         if len(set(model_backed_actor_ids)) != len(model_backed_actor_ids):
             raise ValueError("model-backed actor identities must be unique")
 
-        self._clock = SimulatedDayClock(start)
+        self._clock = (
+            SimulatedDayClock(start)
+            if duration_minutes is None
+            else SimulatedClock(start, duration_minutes=duration_minutes)
+        )
         self._agenda = TemporalAgenda(self._clock)
         self._decision_eligibility = DecisionEligibility(self._agenda)
         self._handlers = copied_handlers
@@ -418,14 +423,29 @@ class AcceleratedDayRuntime:
         )
 
     def run(self) -> DayRunSummary:
+        self.dispatch_through(self.end)
+        return self.summary()
+
+    def dispatch_through(self, limit: SimulatedTime) -> None:
+        """Run all phases through an inclusive bound, leaving future work pending.
+
+        A partial run stops at its last dispatch. Only reaching the actual end
+        of the day with no work left closes the agenda.
+        """
+        if not isinstance(limit, SimulatedTime):
+            raise TypeError("limit must be SimulatedTime")
+        if not self.current <= limit <= self.end:
+            raise ValueError("dispatch limit must be between current time and day end")
         if self._runtime_failure is not None:
             raise RuntimeError("accelerated day stopped after a runtime failure")
         if self.is_complete:
-            return self.summary()
+            return
 
         while True:
             previous_time = self._clock.current
             try:
+                if limit < self.end and self._agenda.next_due_time > limit:
+                    return
                 batch = self._agenda.advance_to_next_due()
             except Exception as error:
                 self._record_failure(error, released_uncommitted_count=0)
@@ -452,7 +472,7 @@ class AcceleratedDayRuntime:
                     self._record_failure(error, released_uncommitted_count=0)
                     raise
                 self._completed = True
-                return self.summary()
+                return
 
             for index, work in enumerate(batch):
                 try:

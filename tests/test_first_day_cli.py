@@ -2,7 +2,7 @@ import io
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-from policies.mara_harness import MaraHarness
+from policies.mara.harness import MaraHarness
 from scenarios.first_day import main
 
 

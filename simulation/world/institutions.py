@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
 from simulation.events import Observation
-from simulation.official_record import OfficialRecord
+from simulation.world.official_record import OfficialRecord
 
 
 @dataclass
