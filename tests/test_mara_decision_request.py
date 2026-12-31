@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from policies.mara_decision_request import (
+from policies.mara.request import (
     CHOOSE_NEXT_ACTION_SKILL_ID,
     DECISION_CONTRACT_VERSION,
     MARA_PROFILE_ID,
@@ -10,12 +10,9 @@ from policies.mara_decision_request import (
     load_choose_next_action_skill,
     load_mara_profile,
 )
-from policies.model_focal_policy import (
-    StructuredChoiceError,
-    model_input_from_view,
-    structured_choice_to_attempt,
-)
-from scenarios.first_day import FOCAL_AGENT_ID, build_first_day
+from policies.mara.schema import StructuredChoiceError, structured_choice_to_attempt
+from policies.mara.context import model_input_from_view
+from tests.legacy_first_day import FOCAL_AGENT_ID, build_first_day
 
 
 class MaraDecisionRequestTests(unittest.TestCase):

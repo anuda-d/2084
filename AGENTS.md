@@ -1,5 +1,8 @@
 # Agent Guidance
 
+- For coding use `gpt-6.2-sol` with medium reasoning.
+  For planning, exploration and review use `gpt-6.2-sol` with extra high reasoning.
+
 ## Before working
 
 - Start with `docs/plans/CURRENT.md`, then the relevant product specification and implementation evidence.

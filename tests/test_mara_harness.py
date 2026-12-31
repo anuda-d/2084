@@ -1,13 +1,13 @@
 import unittest
 from unittest.mock import patch
 
-from policies.mara_harness import (
+from policies.mara.harness import (
     RECORDED_MARA_CONFIGURATION_ID,
     MaraHarness,
 )
-from policies.model_focal_policy import ModelUnavailableError
-from policies.model_focal_policy import RecordedDecisionArchive
-from scenarios.first_day import FOCAL_AGENT_ID, build_first_day
+from policies.mara.ports import ModelUnavailableError
+from policies.clients.recorded import RecordedDecisionArchive
+from tests.legacy_first_day import FOCAL_AGENT_ID, build_first_day
 from simulation.agents import DecisionRecordSource
 
 
@@ -155,7 +155,7 @@ class MaraHarnessTests(unittest.TestCase):
     def test_ollama_construction_stays_behind_the_named_public_facade(self):
         view = build_first_day(seed=42).agent_view(FOCAL_AGENT_ID)
         with patch(
-            "policies.mara_harness.OllamaDecisionClient",
+            "policies.mara.harness.OllamaDecisionClient",
             _FakeOllamaClient,
         ):
             harness = MaraHarness.from_ollama(

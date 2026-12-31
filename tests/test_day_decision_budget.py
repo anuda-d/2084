@@ -1,12 +1,12 @@
 import unittest
 
-from simulation.day_runtime import (
+from simulation.runtime.dispatcher import (
     MAX_MODEL_DECISION_CALLS_PER_DAY,
     AcceleratedDayRuntime,
     ModelDecisionCallLimitError,
 )
-from simulation.decision_eligibility import DecisionTrigger, DecisionTriggerKind
-from simulation.time import SimulatedTime
+from simulation.runtime.eligibility import DecisionTrigger, DecisionTriggerKind
+from simulation.runtime.time import SimulatedTime
 
 
 class AcceleratedDayDecisionBudgetTests(unittest.TestCase):

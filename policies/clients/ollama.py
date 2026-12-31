@@ -15,18 +15,15 @@ from typing import Mapping, Protocol
 from urllib.error import URLError
 from urllib.parse import urlsplit
 
-from policies.mara_decision_request import (
+from simulation.agents import MAX_RESTRICTED_DECISION_INPUT_BYTES
+from policies.mara.request import (
     DecisionAuthorshipIdentity,
-    MAX_RESTRICTED_DECISION_INPUT_BYTES,
     compose_mara_decision_prompt,
     decision_authorship_identity,
     load_choose_next_action_skill,
     load_mara_profile,
 )
-from policies.model_focal_policy import (
-    ModelUnavailableError,
-    RestrictedInputTooLargeError,
-)
+from policies.mara.ports import ModelUnavailableError, RestrictedInputTooLargeError
 
 
 OLLAMA_ADAPTER_VERSION = "ollama-chat-v0"

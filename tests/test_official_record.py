@@ -3,7 +3,7 @@ import unittest
 from dataclasses import FrozenInstanceError
 
 from observer.inspector import render_inspector
-from scenarios.first_day import (
+from tests.legacy_first_day import (
     FOCAL_AGENT_ID,
     RATION_SCHEDULE_ARTIFACT_ID,
     RATION_SCHEDULE_PERIOD_ID,
@@ -12,8 +12,8 @@ from scenarios.first_day import (
     build_first_day,
 )
 from simulation.actions import ActionAttempt
-from simulation.institutions import OfficialRecordRewrite
-from simulation.official_record import OfficialRecord
+from simulation.world.institutions import OfficialRecordRewrite
+from simulation.world.official_record import OfficialRecord
 
 
 class OfficialRecordTests(unittest.TestCase):
@@ -410,7 +410,7 @@ class OfficialRecordTests(unittest.TestCase):
             entitlement_packets=1,
         )
 
-        simulation._resolve_scheduled_official_record_rewrite(stale_rewrite)
+        simulation._office.rewrite(stale_rewrite)
 
         attempt, rejected = simulation.events[event_count_before:]
         self.assertEqual(attempt.kind, "official_record_rewrite_attempted")

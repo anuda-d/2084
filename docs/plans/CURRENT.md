@@ -1,4 +1,17 @@
-# Current Product State
+# Current project
+
+## One Simulation Runtime
+
+Both the short ration scenario and the accelerated day run on one deterministic scheduler.
+Keep world resolution, observation delivery, actor memory, policy choice and presentation separate.
+The [architecture](../main/ARCHITECTURE.md) describes those boundaries and the [refactor goal](single-simulation-runtime/GOAL.md) lists the behavior covered by the checks.
+
+Mara's personality, fears and starting feelings remain open for the owner.
+Use the existing character files as regression inputs.
+
+The [ration memory spec](ration-memory.md) defines the current short scenario and its evidence boundary.
+
+## Accelerated day evidence
 
 [First Consequential Choice Under Conflicting Information](first-consequential-choice/GOAL.md) is complete.
 Its [implementation record](first-consequential-choice/IMPLEMENTATION_PLAN.md) documents accepted behavior, authored inputs, failed live attempts, and historical live evidence.

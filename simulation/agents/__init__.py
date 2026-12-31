@@ -7,11 +7,20 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Mapping, Protocol, runtime_checkable
 
 from simulation.actions import ActionAttempt, ActionResult
-from simulation.beliefs import Belief
+from simulation.agents.beliefs import Belief
+from simulation.runtime.eligibility import DecisionTrigger
 from simulation.events import Observation, freeze_mapping, to_plain_data
-from simulation.understanding import ContextualStance, InterpretedClaim, MemoryTrace
+from simulation.agents.understanding import (
+    ContextualStance,
+    InterpretedClaim,
+    MemoryTrace,
+    link_official_version_conflicts,
+    link_transit_service_conflicts,
+    trace_from_delivered_observation,
+)
 
 
+MAX_RESTRICTED_DECISION_INPUT_BYTES = 48 * 1024
 MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES = 8 * 1024 * 1024
 PRIVATE_DECISION_RECORD_RESOLUTION_BASE_BYTES = 4 * 1024
 
@@ -144,6 +153,41 @@ class AgentState:
     interpreted_claims: tuple[InterpretedClaim, ...] = ()
     contextual_stance: ContextualStance | None = None
 
+    def remember(
+        self, observation: Observation, *, trace_id: str, claim_id: str
+    ) -> tuple[MemoryTrace, InterpretedClaim | None] | None:
+        """Update understanding only from evidence already delivered to this actor."""
+        if observation.agent_id != self.agent_id or observation not in self.observations:
+            raise ValueError("observation must have been delivered to this actor")
+        derived = trace_from_delivered_observation(
+            observation,
+            trace_id=trace_id,
+            claim_id=claim_id,
+            existing_claims=self.interpreted_claims,
+        )
+        if derived is None:
+            return None
+        trace, new_claim = derived
+        if new_claim is not None:
+            if trace.transit_service_claim is not None:
+                self.interpreted_claims = link_transit_service_conflicts(
+                    self.interpreted_claims, new_claim
+                )
+            else:
+                self.interpreted_claims = link_official_version_conflicts(
+                    self.interpreted_claims, self.memory_traces, new_claim, trace
+                )
+        self.memory_traces += (trace,)
+        return derived
+
+
+@dataclass(frozen=True)
+class RecallResult:
+    """One association or search outcome visible only to the remembering actor."""
+
+    cue: Literal["object", "location", "lookup"]
+    observation_id: str | None
+
 
 @dataclass(frozen=True)
 class AgentView:
@@ -179,6 +223,69 @@ class AgentView:
     household_action_available: bool = False
     continuity_requirements: tuple[ActionContinuityRequirement, ...] = ()
     known_obligation_deadlines: tuple[KnownObligationDeadline, ...] = ()
+    supported_actions: tuple[str, ...] = ()
+    private_recall: RecallResult | None = None
+
+    @property
+    def decision_vocabulary(self) -> tuple[str, ...]:
+        """Known attempt kinds include unavailable actions marked in the model contract."""
+        return self.supported_actions or self.valid_actions
+
+    @classmethod
+    def from_actor(
+        cls,
+        agent: AgentState,
+        *,
+        tick: int,
+        reachable_destinations: tuple[str, ...],
+        valid_actions: tuple[str, ...],
+        work_action_available: bool,
+        supported_actions: tuple[str, ...] = (),
+        allocation_action_available: bool = False,
+        household_action_available: bool = False,
+        accessible_diary_id: str | None = None,
+        accessible_diary_entries: tuple[DiaryEntryKnowledge, ...] = (),
+        consultable_official_record_ids: tuple[str, ...] = (),
+    ) -> AgentView:
+        """Freeze one actor's experience with the access their location permits."""
+        held_units = (
+            agent.resource_holdings.get(agent.required_resource_id, 0)
+            if agent.required_resource_id is not None
+            else 0
+        )
+        return cls(
+            tick=tick,
+            agent_id=agent.agent_id,
+            display_name=agent.display_name,
+            role=agent.role,
+            location=agent.location,
+            aim=agent.aim,
+            required_resource_id=agent.required_resource_id,
+            required_units=agent.required_units,
+            resource_holdings=freeze_mapping(agent.resource_holdings),
+            remaining_required_units=max(0, agent.required_units - held_units),
+            obligations=agent.obligations,
+            last_attempt=agent.last_attempt,
+            action_history=tuple(agent.action_history),
+            action_results=tuple(agent.action_results),
+            observations=tuple(agent.observations),
+            beliefs=tuple(agent.beliefs),
+            memory_traces=agent.memory_traces,
+            interpreted_claims=agent.interpreted_claims,
+            contextual_stance=agent.contextual_stance,
+            accessible_diary_id=accessible_diary_id,
+            accessible_diary_entry_count=len(accessible_diary_entries),
+            accessible_diary_entries=accessible_diary_entries,
+            consultable_official_record_ids=consultable_official_record_ids,
+            reachable_destinations=reachable_destinations,
+            work_action_available=work_action_available,
+            allocation_action_available=allocation_action_available,
+            household_action_available=household_action_available,
+            valid_actions=valid_actions,
+            supported_actions=supported_actions,
+            continuity_requirements=agent.continuity_requirements,
+            known_obligation_deadlines=agent.known_obligation_deadlines,
+        )
 
 
 @dataclass(frozen=True)
@@ -341,4 +448,47 @@ class DecisionRecordSource(Protocol):
     """Optional policy seam for one private record produced by the latest choice."""
 
     def take_decision_record(self) -> PolicyDecisionRecord | None:
+        ...
+
+
+@runtime_checkable
+class RecordedDecisionPolicy(DecisionPolicy, DecisionRecordSource, Protocol):
+    """A policy that provides private evidence for each choice."""
+
+    @property
+    def provider_kind(self) -> str:
+        ...
+
+
+def choose_for_actor(
+    policy: DecisionPolicy, view: AgentView
+) -> tuple[ActionAttempt, PolicyDecisionRecord | None]:
+    """Bind a decision to the eligible participant before touching world state."""
+    attempt = policy.choose(view)
+    if attempt.actor_id != view.agent_id:
+        raise ValueError("policy attempted an action for another actor")
+    if not isinstance(policy, DecisionRecordSource):
+        return attempt, None
+    record = policy.take_decision_record()
+    if record is not None and record.agent_id != view.agent_id:
+        raise ValueError("policy produced evidence for another actor")
+    return attempt, record
+
+
+@dataclass(frozen=True)
+class TransitStatementView:
+    """Finite actor-safe input for one supporting transit statement choice."""
+
+    tick: int
+    agent_id: str
+    location: str
+    observations: tuple[Observation, ...]
+    action_results: tuple[ActionResult, ...]
+    triggers: tuple[DecisionTrigger, ...]
+    addressable_actor_ids: tuple[str, ...]
+    valid_actions: tuple[str, ...]
+
+
+class TransitStatementDecisionPolicy(Protocol):
+    def choose(self, view: TransitStatementView) -> ActionAttempt:
         ...

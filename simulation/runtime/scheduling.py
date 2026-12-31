@@ -1,18 +1,18 @@
-"""Deterministic scheduling primitives for the accelerated-day successor."""
+"""Deterministic scheduling primitives shared by both scenarios."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
 
-from simulation.time import SimulatedDayClock, SimulatedTime
+from simulation.runtime.time import SimulatedClock, SimulatedTime
 
 
 class TemporalPhase(IntEnum):
     """Causal order for work due at the same simulated minute.
 
-    The successor order is world and institutional activity, action completion,
-    observation delivery, understanding updates, then newly eligible decisions.
+    World activity precedes completion, delivery, understanding and decisions.
+    A projection can see every attempt made at the same instant.
     """
 
     SCHEDULED_WORLD = 10
@@ -20,6 +20,7 @@ class TemporalPhase(IntEnum):
     OBSERVATION_DELIVERY = 30
     UNDERSTANDING_UPDATE = 40
     DECISION = 50
+    PROJECTION = 60
 
 
 @dataclass(frozen=True)
@@ -49,9 +50,9 @@ class ScheduledWork:
 class TemporalAgenda:
     """Own pending work and advance a day clock without per-minute no-ops."""
 
-    def __init__(self, clock: SimulatedDayClock) -> None:
-        if not isinstance(clock, SimulatedDayClock):
-            raise TypeError("clock must be SimulatedDayClock")
+    def __init__(self, clock: SimulatedClock) -> None:
+        if not isinstance(clock, SimulatedClock):
+            raise TypeError("clock must be SimulatedClock")
         self._clock = clock
         self._pending_by_id: dict[str, ScheduledWork] = {}
         self._known_item_ids: set[str] = set()
@@ -59,7 +60,7 @@ class TemporalAgenda:
         self._closed = False
 
     @property
-    def clock(self) -> SimulatedDayClock:
+    def clock(self) -> SimulatedClock:
         return self._clock
 
     @property

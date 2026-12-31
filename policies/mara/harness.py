@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from policies.mara_decision_request import DecisionAuthorshipIdentity
-from policies.model_focal_policy import (
-    ModelDecisionClient,
-    ModelFocalPolicy,
-    RecordedDecisionArchive,
-    RecordedDecisionClient,
-)
-from policies.ollama_client import OllamaDecisionClient
+from policies.clients.ollama import OllamaDecisionClient
+from policies.clients.recorded import RecordedDecisionArchive, RecordedDecisionClient
+from policies.mara.choice import ModelFocalPolicy
+from policies.mara.ports import ModelDecisionClient
+from policies.mara.request import DecisionAuthorshipIdentity
 from simulation.actions import ActionAttempt
 from simulation.agents import AgentView, PolicyDecisionRecord
-
 
 RECORDED_MARA_CONFIGURATION_ID = "recorded:mara-harness-v0"
 

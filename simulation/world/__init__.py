@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
-from simulation.agents import AgentState
-from simulation.institutions import InstitutionState
+from simulation.agents import AgentState, DiaryEntryKnowledge
+from simulation.world.institutions import InstitutionState
 
 
 @dataclass
@@ -37,6 +37,19 @@ class PhysicalDiary:
     location: str
     possessor_id: str | None = None
     entries: tuple[DiaryEntry, ...] = ()
+
+    def known_entries(self) -> tuple[DiaryEntryKnowledge, ...]:
+        return tuple(
+            DiaryEntryKnowledge(
+                entry_id=entry.entry_id,
+                proposition=entry.proposition,
+                asserted_value=entry.asserted_value,
+                source_observation_ids=entry.source_observation_ids,
+                started_tick=entry.started_tick,
+                completed_tick=entry.completed_tick,
+            )
+            for entry in self.entries
+        )
 
 
 @dataclass

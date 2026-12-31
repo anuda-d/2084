@@ -5,34 +5,27 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from unittest.mock import patch
 
-from policies.mara_harness import MaraHarness
-from policies.ollama_client import OllamaDecisionClient
-from scenarios.autonomous_day import (
+from policies.mara.harness import MaraHarness
+from policies.clients.ollama import OllamaDecisionClient
+from simulation.world.routine import (
     AUTONOMOUS_DAY_MARA_ACTION_CONTINUITY_RULES,
     AUTONOMOUS_DAY_MARA_RESOLVER_KINDS,
-    ILAN_ID,
-    MARA_ID,
-    _focal_update_sort_key,
     autonomous_day_mara_valid_actions,
-    autonomous_day_inspector_data,
-    build_autonomous_day,
-    main,
-    render_autonomous_day,
 )
-from policies.model_focal_policy import (
-    RecordedDecisionArchive,
-    RecordedDecisionError,
-    model_input_from_view,
-)
-from policies.mara_decision_request import MAX_RESTRICTED_DECISION_INPUT_BYTES
+from scenarios.autonomous_day import ILAN_ID, MARA_ID, build_autonomous_day, main
+from observer.day_terminal import _focal_update_sort_key, render_autonomous_day
+from observer.day_inspector import autonomous_day_inspector_data
+from policies.clients.recorded import RecordedDecisionArchive, RecordedDecisionError
+from policies.mara.context import model_input_from_view
 from simulation.actions import ActionAttempt, ActionResult
 from simulation.agents import (
+    MAX_RESTRICTED_DECISION_INPUT_BYTES,
     ActionContinuityRequirement,
     MAX_RETAINED_PRIVATE_DECISION_RECORD_BYTES,
 )
-from simulation.decision_eligibility import DecisionTrigger, DecisionTriggerKind
-from simulation.scheduling import ScheduledWork, TemporalPhase
-from simulation.time import SimulatedTime
+from simulation.runtime.eligibility import DecisionTrigger, DecisionTriggerKind
+from simulation.runtime.scheduling import ScheduledWork, TemporalPhase
+from simulation.runtime.time import SimulatedTime
 
 
 class _SequenceClient:
@@ -218,7 +211,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
             }
 
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             pre_client_day = build_autonomous_day(
@@ -867,7 +860,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
         )
 
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             summary = day.run()
@@ -900,7 +893,7 @@ class AutonomousDayWorldTests(unittest.TestCase):
             ),
         )
         with patch(
-            "policies.model_focal_policy.model_input_from_view",
+            "policies.mara.choice.model_input_from_view",
             side_effect=incomplete_projection,
         ):
             replay_summary = replay.run()
@@ -2720,6 +2713,50 @@ class AutonomousDayWorldTests(unittest.TestCase):
             normal_output,
         )
 
+    def test_transit_evidence_reaches_memory_without_interrupting_work_or_household(self):
+        class BusyPolicy:
+            def __init__(self):
+                self.views = []
+
+            def choose(self, view):
+                self.views.append(view)
+                kind, parameters = {
+                    420: ("travel", {"destination": "workplace"}),
+                    450: ("work", {}),
+                    570: ("travel", {"destination": "home"}),
+                    600: ("wait", {}),
+                    630: ("household", {}),
+                }.get(view.tick, ("wait", {}))
+                return ActionAttempt(
+                    actor_id=view.agent_id, kind=kind, parameters=parameters, explanation=kind,
+                )
+
+        for conflicting in (True, False):
+            with self.subTest(conflicting=conflicting):
+                policy = BusyPolicy()
+                day = build_autonomous_day(
+                    mara_harness=policy, include_conflicting_transit_accounts=conflicting
+                )
+                if not conflicting:
+                    day.runtime.request_decision(
+                        actor_id=MARA_ID,
+                        due_time=SimulatedTime(630),
+                        trigger=DecisionTrigger(DecisionTriggerKind.SCHEDULED_WAKE, "home-activity"),
+                    )
+                day.run()
+                views = {view.tick: view for view in policy.views}
+                if not conflicting:
+                    self.assertNotIn(660, views)
+                    self.assertIn(660, [trace.delivery_tick for trace in views[690].memory_traces])
+                self.assertEqual(
+                    [view.tick for view in policy.views if 450 <= view.tick <= 570],
+                    [450, 570],
+                )
+                received = [trace.delivery_tick for trace in views[570].memory_traces]
+                self.assertIn(511, received)
+                if conflicting:
+                    self.assertIn(480, received)
+
     def test_obligation_outcome_delivery_does_not_interrupt_pending_activity(self):
         client = _SequenceClient(
             {
@@ -3726,14 +3763,14 @@ class AutonomousDayWorldTests(unittest.TestCase):
             any(
                 transition["source_observation_id"]
                 != source_official.observation_id
-                for transition in source_day._understanding_transitions
+                for transition in source_day.understanding_transitions
             )
         )
         self.assertEqual(
-            withheld_day._understanding_transitions,
+            list(withheld_day.understanding_transitions),
             [
                 transition
-                for transition in withheld_day._understanding_transitions
+                for transition in withheld_day.understanding_transitions
                 if transition["source_observation_id"]
                 == withheld_official.observation_id
             ],

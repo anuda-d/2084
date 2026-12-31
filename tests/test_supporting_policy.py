@@ -1,8 +1,9 @@
 import unittest
 from dataclasses import FrozenInstanceError, fields
 
-from policies.supporting_policy import TransitStatementPolicy, TransitStatementView
-from simulation.decision_eligibility import DecisionTrigger, DecisionTriggerKind
+from policies.supporting_policy import TransitStatementPolicy
+from simulation.agents import TransitStatementView
+from simulation.runtime.eligibility import DecisionTrigger, DecisionTriggerKind
 from simulation.events import EventLog
 
 

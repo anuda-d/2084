@@ -1,7 +1,7 @@
 import unittest
 
-from simulation.scheduling import ScheduledWork, TemporalAgenda, TemporalPhase
-from simulation.time import MINUTES_PER_DAY, SimulatedDayClock, SimulatedTime
+from simulation.runtime.scheduling import ScheduledWork, TemporalAgenda, TemporalPhase
+from simulation.runtime.time import MINUTES_PER_DAY, SimulatedDayClock, SimulatedTime
 
 
 class TemporalAgendaTests(unittest.TestCase):
