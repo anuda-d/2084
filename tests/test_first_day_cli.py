@@ -52,7 +52,7 @@ class FirstDayCliTests(unittest.TestCase):
             )
 
         self.assertEqual(result, 0)
-        self.assertIn("Action: travel to workplace", output.getvalue())
+        self.assertIn("Weekly ration: 4", output.getvalue())
         self.assertNotIn("fake-ollama-configuration", output.getvalue())
 
     def test_live_selection_requires_external_endpoint_and_model_before_running(self):
@@ -113,7 +113,7 @@ class FirstDayCliTests(unittest.TestCase):
                     "--seed",
                     "42",
                     "--ticks",
-                    "1",
+                    "3",
                     "--focal-policy",
                     "ollama",
                     "--ollama-base-url",
@@ -130,8 +130,8 @@ class FirstDayCliTests(unittest.TestCase):
         self.assertEqual(client.base_url, "http://127.0.0.1:11434")
         self.assertEqual(client.model, "qwen3:4b-instruct")
         self.assertEqual(len(client.calls), 1)
-        self.assertIn("Action: wait and take stock of the morning", output.getvalue())
-        self.assertIn("Reason: the immediate obligations can wait one moment", output.getvalue())
+        self.assertIn("silent", output.getvalue().lower())
+        self.assertNotIn("the immediate obligations", output.getvalue())
         self.assertNotIn("fake-ollama-configuration", output.getvalue())
         self.assertNotIn("127.0.0.1", output.getvalue())
 

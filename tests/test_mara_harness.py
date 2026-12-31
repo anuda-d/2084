@@ -7,7 +7,7 @@ from policies.mara.harness import (
 )
 from policies.mara.ports import ModelUnavailableError
 from policies.clients.recorded import RecordedDecisionArchive
-from scenarios.first_day import FOCAL_AGENT_ID, build_first_day
+from tests.legacy_first_day import FOCAL_AGENT_ID, build_first_day
 from simulation.agents import DecisionRecordSource
 
 

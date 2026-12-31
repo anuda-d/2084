@@ -12,7 +12,7 @@ from observer.inspector import render_inspector
 from observer.terminal import render_terminal
 from simulation.engine import FocalSnapshot
 from policies.focal_policy import FocalPolicy
-from scenarios.first_day import (
+from tests.legacy_first_day import (
     CLERK_ID,
     CO_WORKER_ID,
     FOCAL_AGENT_ID,
@@ -1270,7 +1270,7 @@ class LivingSimulationStepTests(unittest.TestCase):
         self.assertNotIn("DEVELOPMENT INSPECTOR", normal.stdout)
         self.assertEqual(inspected.returncode, 0, inspected.stderr)
         self.assertIn("DEVELOPMENT INSPECTOR — OMNISCIENT", inspected.stdout)
-        self.assertIn('"committed_units": 1', inspected.stdout)
+        self.assertIn('"clerk_heard"', inspected.stdout)
 
     def test_policy_views_enforce_knowledge_boundaries_and_selection_is_pure(self):
         simulation = build_first_day(seed=42)

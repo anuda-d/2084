@@ -12,7 +12,7 @@ from policies.mara.request import (
 )
 from policies.mara.schema import StructuredChoiceError, structured_choice_to_attempt
 from policies.mara.context import model_input_from_view
-from scenarios.first_day import FOCAL_AGENT_ID, build_first_day
+from tests.legacy_first_day import FOCAL_AGENT_ID, build_first_day
 
 
 class MaraDecisionRequestTests(unittest.TestCase):

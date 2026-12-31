@@ -19,7 +19,7 @@ from policies.mara.ports import ModelUnavailableError
 from policies.clients.recorded import RecordedDecisionClient, RecordedDecisionError
 from policies.mara.schema import StructuredChoiceError, structured_choice_to_attempt
 from policies.mara.request import restricted_decision_input_size_bytes
-from scenarios.first_day import CLERK_ID, CO_WORKER_ID, FOCAL_AGENT_ID, build_first_day
+from tests.legacy_first_day import CLERK_ID, CO_WORKER_ID, FOCAL_AGENT_ID, build_first_day
 from simulation.actions import ActionAttempt, ActionResult
 from simulation.agents import (
     ActionContinuityRequirement,

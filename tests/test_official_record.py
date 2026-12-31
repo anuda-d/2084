@@ -3,7 +3,7 @@ import unittest
 from dataclasses import FrozenInstanceError
 
 from observer.inspector import render_inspector
-from scenarios.first_day import (
+from tests.legacy_first_day import (
     FOCAL_AGENT_ID,
     RATION_SCHEDULE_ARTIFACT_ID,
     RATION_SCHEDULE_PERIOD_ID,

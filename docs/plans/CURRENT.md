@@ -9,6 +9,8 @@ The [architecture](../main/ARCHITECTURE.md) describes those boundaries and the [
 Mara's personality, fears and starting feelings remain open for the owner.
 Use the existing character files as regression inputs.
 
+The [ration memory spec](ration-memory.md) defines the current short scenario and its evidence boundary.
+
 ## Earlier prototypes
 
 - [First Accelerated-Day Social Thread](first-accelerated-day-social-thread/GOAL.md)

@@ -150,6 +150,14 @@ class AgentState:
 
 
 @dataclass(frozen=True)
+class RecallResult:
+    """One association or search outcome visible only to the remembering actor."""
+
+    cue: Literal["object", "location", "lookup"]
+    observation_id: str | None
+
+
+@dataclass(frozen=True)
 class AgentView:
     """The complete policy input; it deliberately contains no objective world state."""
 
@@ -183,6 +191,7 @@ class AgentView:
     household_action_available: bool = False
     continuity_requirements: tuple[ActionContinuityRequirement, ...] = ()
     supported_actions: tuple[str, ...] = ()
+    private_recall: RecallResult | None = None
 
     @property
     def decision_vocabulary(self) -> tuple[str, ...]:

@@ -54,6 +54,9 @@ ACTION_PARAMETER_CONTRACTS: Mapping[str, ActionParameterContract] = MappingProxy
             required={"requested_units": "positive_integer"},
             optional={"evidence_observation_ids": "string_list"},
         ),
+        "say": _contract(required={"words": "non_empty_string"}),
+        "recall": _contract(required={"subject": "non_empty_string"}),
+        "leave": _contract(),
         "speak": _contract(
             required={
                 "proposition": "non_empty_string",

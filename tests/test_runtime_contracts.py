@@ -78,7 +78,7 @@ class SharedRuntimeTests(unittest.TestCase):
     def test_plain_policy_works_in_both_worlds_without_private_evidence(self):
         policy = _Wait()
         first = build_first_day(focal_policy=policy)
-        first.step()
+        first.run(max_ticks=3)
         day = build_autonomous_day(mara_harness=policy)
         summary = day.run()
         self.assertTrue(summary.reached_end_boundary)
@@ -130,11 +130,11 @@ class SharedRuntimeTests(unittest.TestCase):
 
         policy = InvalidWait()
         first = build_first_day(focal_policy=policy)
-        first.step()
+        first.run(max_ticks=3)
         day = build_autonomous_day(mara_harness=policy)
         day.run()
         results = (
-            first.agent_view(FOCAL_AGENT_ID).action_results,
+            first.world.agents[FOCAL_AGENT_ID].action_results,
             day.world.agents[MARA_ID].action_results,
         )
         for history in results:

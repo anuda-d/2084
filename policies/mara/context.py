@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from simulation.actions import (
-    ACTION_PARAMETER_CONTRACTS,
+    ACTION_KINDS,
     ActionAttempt,
     ActionResult,
     action_parameter_contract_data,
@@ -14,9 +14,11 @@ from simulation.agents import ActionContinuityRequirement, AgentView
 from simulation.events import to_plain_data
 
 MAX_RETAINED_DECISION_HISTORY_ENTRIES = 16
-MAX_RETAINED_ACTION_ATTEMPT_KIND_SUMMARIES = len(ACTION_PARAMETER_CONTRACTS)
+# Keep the v4 history limits stable in recorded prompts across scenario additions.
+_HISTORY_KINDS = ACTION_KINDS | {"household"}
+MAX_RETAINED_ACTION_ATTEMPT_KIND_SUMMARIES = len(_HISTORY_KINDS)
 _ACTION_RESULT_CONTINUITY_STATUSES = frozenset(("completed", "rejected"))
-MAX_RETAINED_ACTION_RESULT_KIND_SUMMARIES = len(ACTION_PARAMETER_CONTRACTS) * len(
+MAX_RETAINED_ACTION_RESULT_KIND_SUMMARIES = len(_HISTORY_KINDS) * len(
     _ACTION_RESULT_CONTINUITY_STATUSES
 )
 MAX_RETAINED_EXPLICIT_RELEVANT_ACTIONS = 8
@@ -51,7 +53,7 @@ def _decision_history_data(view: AgentView) -> dict[str, object]:
     partial history to a provider. No structured model response can author or
     change these requirements.
     """
-    supported_kinds = set(ACTION_PARAMETER_CONTRACTS)
+    supported_kinds = _HISTORY_KINDS.union(view.decision_vocabulary)
     latest_attempt_index_by_kind: dict[str, int] = {}
     for index, attempt in enumerate(view.action_history):
         if attempt.kind in supported_kinds:
@@ -516,7 +518,28 @@ def _action_affordances(view: AgentView) -> dict[str, dict[str, object]]:
             "currently_applicable": view.household_action_available,
             "parameter_options": {},
         }
-    return affordances
+    office_actions = {
+        "say": "Anyone within earshot can hear the exact text supplied in 'words'.",
+        "leave": "Leave the office without speaking.",
+        "recall": (
+            "Privately search your past experiences once using words in 'subject'. "
+            "Choose again after seeing the result."
+        ),
+    }
+    if "say" in view.decision_vocabulary:
+        office_actions["wait"] = "Stay silent and let the moment pass."
+    for kind in view.decision_vocabulary:
+        if kind in office_actions:
+            affordances[kind] = {
+                "currently_applicable": kind in view.valid_actions,
+                "description": office_actions[kind],
+                "parameter_options": {},
+            }
+    return {
+        kind: options
+        for kind, options in affordances.items()
+        if kind in view.decision_vocabulary
+    }
 
 
 def model_input_from_view(view: AgentView) -> dict[str, object]:
@@ -524,7 +547,7 @@ def model_input_from_view(view: AgentView) -> dict[str, object]:
     continuity_view, continuity_projection = _restricted_continuity_view(view)
     stance = continuity_view.contextual_stance
     affordances = _action_affordances(continuity_view)
-    return {
+    model_input = {
         "tick": continuity_view.tick,
         "character": {
             "agent_id": continuity_view.agent_id,
@@ -647,3 +670,11 @@ def model_input_from_view(view: AgentView) -> dict[str, object]:
             "affordances_by_kind": affordances,
         },
     }
+    recall = continuity_view.private_recall
+    if recall is not None:
+        model_input["private_recall"] = {
+            "cue": recall.cue,
+            "source_observation_id": recall.observation_id,
+            "matched": recall.observation_id is not None,
+        }
+    return model_input

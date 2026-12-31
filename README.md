@@ -1,9 +1,7 @@
 # 2084
 
-**When will Mara start checking what the office tells her, and when will she risk contradicting it?**
+**What does Mara remember when she sees the board, and what does the clerk hear?**
 
-2084 follows Mara through a world of shifting official records, limited information and public pressure.
-Watch what she learns, what she checks in private, what she says in public and what each choice costs her.
 Mara's personality and initial feelings are open design questions.
 
 [See how the world works, where Mara's harness fits and the repository layout](docs/main/ARCHITECTURE.md)
@@ -17,27 +15,41 @@ To start with the world, follow a [tram service change from the authority to Mar
 
 Both examples use Python 3 from the repository root with no third-party runtime dependencies.
 
-### The ration counter
+### The ration board
+
+On Monday Mara reads four packets on the board.
+On Tuesday evening the radio announces an increase to two.
+On Wednesday the same board shows two.
+The clerk is nearby and asks nothing.
 
 ```bash
-python3 -m scenarios.first_day --seed 42 --ticks 30
+python3 -m scenarios.first_day
+python3 -m scenarios.first_day --inspect
+python3 -m scenarios.first_day --inspect --no-cues
 ```
 
-The schedule promises three ration packets for the week.
-Mara receives two and later sees a revised schedule promising two for that same week.
-The default policy scripts a 28-tick route in which Mara repeats two in public and preserves the earlier three in her diary.
+The inspector shows which experiences Mara stored, which reached each decision and which words the clerk received.
+With automatic recall enabled, the board brings back the previous reading.
+With `--no-cues`, Mara still has yesterday’s announcement and can privately search her older experiences once.
+A search costs a tick and gives her another choice.
 
-Use the development inspector to compare the moment the office changes the record with the moment Mara learns about it.
+The default is an authored offline comparison.
+It asks about differing board readings and otherwise leaves quietly.
+To let the model choose, use a running local Ollama server with the supported model.
 
 ```bash
-python3 -m scenarios.first_day --seed 42 --ticks 30 --inspect
+python3 -m scenarios.first_day --inspect --focal-policy ollama \
+  --ollama-base-url http://127.0.0.1:11434 --ollama-model qwen3:4b-instruct
 ```
+
+See the [scene spec](docs/plans/ration-memory.md) for the memory rules and comparison.
 
 `first_day` also accepts the following options.
 
 ```text
---seed N                     Choose the world seed
---ticks N                    Limit the available ticks
+--seed N                     Set run metadata for this deterministic scene
+--ticks N                    Stop after this tick (choice at 3, last possible delivery at 5)
+--no-cues                    Disable automatic recall while keeping private search
 --focal-policy scripted      Use the deterministic default
 --focal-policy ollama        Use the explicit local model policy
 --ollama-base-url URL        Supply a private numeric-IP Ollama origin

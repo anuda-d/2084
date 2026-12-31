@@ -1,0 +1,172 @@
+"""Original ration route for world and recorded decision regression tests."""
+
+from __future__ import annotations
+
+from policies.focal_policy import FocalPolicy
+from policies.institution_policy import InstitutionPolicy
+from policies.supporting_policy import AllocationClerkPolicy, CoworkerPolicy
+from simulation.agents import AgentState, DecisionPolicy
+from simulation.engine import Simulation
+from simulation.world import PhysicalDiary, ResourceState, WorldState
+from simulation.world.institutions import (
+    InstitutionState,
+    OfficialRecordPublication,
+    OfficialRecordRewrite,
+)
+from simulation.world.official_record import OfficialRecord
+from simulation.world.ration_rules import SimulationRules
+
+FOCAL_AGENT_ID = "mara-vale"
+CO_WORKER_ID = "ilan-reed"
+CLERK_ID = "sena-orr"
+RATION_SCHEDULE_ARTIFACT_ID = "weekly-household-ration-schedule"
+RATION_SCHEDULE_VERSION_ONE_ID = "weekly-household-ration-schedule-v1"
+RATION_SCHEDULE_VERSION_TWO_ID = "weekly-household-ration-schedule-v2"
+RATION_SCHEDULE_PERIOD_ID = "first-day-week"
+
+
+def build_first_day(
+    seed: int = 42, *, focal_policy: DecisionPolicy | None = None
+) -> Simulation:
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise ValueError("seed must be an integer")
+    agents = {
+        FOCAL_AGENT_ID: AgentState(
+            agent_id=FOCAL_AGENT_ID,
+            display_name="Mara Vale",
+            role="focal",
+            location="home",
+            aim="complete work and secure the household allocation",
+            required_resource_id="household_allocation",
+            required_units=3,
+            obligations=("workplace shift", "household allocation"),
+        ),
+        CO_WORKER_ID: AgentState(
+            agent_id=CO_WORKER_ID,
+            display_name="Ilan Reed",
+            role="co-worker",
+            location="workplace",
+            aim="complete the morning ledger shift",
+        ),
+        CLERK_ID: AgentState(
+            agent_id=CLERK_ID,
+            display_name="Sena Orr",
+            role="allocation clerk",
+            location="allocation_office",
+            aim="staff the allocation counter",
+        ),
+    }
+    world = WorldState(
+        tick=0,
+        seed=seed,
+        travel_graph={
+            "home": ("workplace",),
+            "workplace": ("home", "allocation_office"),
+            "allocation_office": ("workplace",),
+        },
+        agents=agents,
+        resource=ResourceState(total_units=3, committed_units=1),
+        institution=InstitutionState(
+            institution_id="civic-allocation-office",
+            display_name="Civic Allocation Office",
+            official_record=OfficialRecord(artifact_id=RATION_SCHEDULE_ARTIFACT_ID),
+            official_record_rewrite_authorized_actor_ids=(
+                "civic-allocation-office",
+            ),
+        ),
+        diaries={
+            "mara-private-diary": PhysicalDiary(
+                object_id="mara-private-diary",
+                location="home",
+            )
+        },
+    )
+    return Simulation(
+        world=world,
+        policies={
+            FOCAL_AGENT_ID: FocalPolicy() if focal_policy is None else focal_policy,
+            CO_WORKER_ID: CoworkerPolicy(),
+            CLERK_ID: AllocationClerkPolicy(),
+        },
+        institution_policy=InstitutionPolicy(
+            {},
+            initial_publication_schedule={
+                1: OfficialRecordPublication(
+                    artifact_id=RATION_SCHEDULE_ARTIFACT_ID,
+                    version_id=RATION_SCHEDULE_VERSION_ONE_ID,
+                    period_id=RATION_SCHEDULE_PERIOD_ID,
+                    entitlement_packets=3,
+                )
+            },
+            official_record_rewrite_schedule={
+                10: OfficialRecordRewrite(
+                    actor_id="civic-allocation-office",
+                    reason="align the published schedule with the two-packet issue",
+                    artifact_id=RATION_SCHEDULE_ARTIFACT_ID,
+                    expected_current_version_id=RATION_SCHEDULE_VERSION_ONE_ID,
+                    version_id=RATION_SCHEDULE_VERSION_TWO_ID,
+                    period_id=RATION_SCHEDULE_PERIOD_ID,
+                    entitlement_packets=2,
+                )
+            },
+        ),
+        rules=SimulationRules(
+            work_location="workplace",
+            allocation_location="allocation_office",
+            resource_id="household_allocation",
+            resource_proposition="daily_allocation_units",
+            official_record_access_location="allocation_office",
+            official_record_artifact_id=RATION_SCHEDULE_ARTIFACT_ID,
+            public_conformity_threshold=0.7,
+        ),
+        focal_agent_id=FOCAL_AGENT_ID,
+        max_ticks=30,
+        completion_tick=28,
+        scenario_configuration={
+            "scenario_id": "first_day_v3",
+            "completion_tick": 28,
+            "agent_ids": [FOCAL_AGENT_ID, CO_WORKER_ID, CLERK_ID],
+            "starting_locations": {
+                FOCAL_AGENT_ID: "home",
+                CO_WORKER_ID: "workplace",
+                CLERK_ID: "allocation_office",
+            },
+            "travel_graph": {
+                "home": ["workplace"],
+                "workplace": ["home", "allocation_office"],
+                "allocation_office": ["workplace"],
+            },
+            "initial_resource": {"total_units": 3, "committed_units": 1},
+            "initial_official_record_publication": {
+                "tick": 1,
+                "artifact_id": RATION_SCHEDULE_ARTIFACT_ID,
+                "version_id": RATION_SCHEDULE_VERSION_ONE_ID,
+                "period_id": RATION_SCHEDULE_PERIOD_ID,
+                "entitlement_packets": 3,
+            },
+            "official_record_access_location": "allocation_office",
+            "official_record_rewrite": {
+                "tick": 10,
+                "actor_id": "civic-allocation-office",
+                "reason": "align the published schedule with the two-packet issue",
+                "authorized_actor_ids": ["civic-allocation-office"],
+                "artifact_id": RATION_SCHEDULE_ARTIFACT_ID,
+                "expected_current_version_id": RATION_SCHEDULE_VERSION_ONE_ID,
+                "version_id": RATION_SCHEDULE_VERSION_TWO_ID,
+                "period_id": RATION_SCHEDULE_PERIOD_ID,
+                "entitlement_packets": 2,
+            },
+            "public_pressure": 0.8,
+            "public_conformity_threshold": 0.7,
+            "action_durations": {
+                "travel": 2,
+                "work": 2,
+                "write_diary": 2,
+                "read_diary": 1,
+            },
+            "resource_id": "household_allocation",
+            "resource_proposition": "daily_allocation_units",
+            "diary_id": "mara-private-diary",
+            "diary_starting_location": "home",
+        },
+    )

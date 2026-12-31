@@ -27,7 +27,7 @@ from policies.clients.ollama import (
     OllamaDecisionClient,
     OllamaHttpResponse,
 )
-from scenarios.first_day import FOCAL_AGENT_ID, build_first_day
+from tests.legacy_first_day import FOCAL_AGENT_ID, build_first_day
 
 
 TEST_BASE_URL = "http://10.255.255.1:11434"

@@ -9,28 +9,30 @@ The [active goal](../plans/single-simulation-runtime/GOAL.md) defines the behavi
 
 ## One decision at the counter
 
-The two scenarios ask different questions on the same runtime.
+[first_day](../../scenarios/first_day.py) studies the difference between private recall and public speech.
+The [scene spec](../plans/ration-memory.md) defines the comparison.
 
-- In [first_day](../../scenarios/first_day.py), Mara can read the ration schedule, remember incompatible versions, speak and keep a diary.
-  The default [FocalPolicy](../../policies/focal_policy.py) scripts her response.
-  Before a model chooses, [an existing pressure threshold](../../simulation/agents/understanding.py) can already select a public stance for its input.
-- In [autonomous_day](../../scenarios/autonomous_day.py), the world keeps time, other people act and testimony can reach Mara.
-  Her available actions cover travel, work, household activity and waiting.
-  She cannot use the ration office, diary or public speech in that scenario.
+| Encounter | Delivered experience | Effect |
+| --- | --- | --- |
+| Monday | Mara reads four on the board. | She retains a trace of the reading. |
+| Tuesday | The radio announces an increase to two. | This recent experience accompanies Wednesday’s decision. |
+| Wednesday | The same board shows two. | Its identity cues Monday’s reading, with location as a fallback. |
 
-The scripted first day at seed 42 shows why the timing of delivery matters.
+[Recall](../../simulation/agents/recall.py) considers only this person's remembered deliveries.
+A [restricted view](../../simulation/world/ration_office.py) supplies the current reading, recent announcement and selected earlier experience.
+The model receives no preselected public stance.
+A private subject search costs one tick and allows one follow-up choice.
+Speech reaches a nearby clerk on the next tick through a separate delivery.
+The inspector reconstructs what the clerk heard from the recipient's observations.
 
-| Tick | World and official record | Evidence available to Mara | Scripted behavior |
-| ---: | --- | --- | --- |
-| 8 | The schedule says three packets this week. | She receives the first version. | She requests three. |
-| 9 | The office hands over two packets. | Her household is one short. | She waits. |
-| 10 | The office changes the same week's schedule to two. | She hears the clerk insist on three before she sees the revision. | She checks the schedule again. |
-| 11 | Both versions remain in history. | She receives the revised two alongside the remembered three. | She publicly repeats two. |
-| 18 | A physical diary entry is complete at home. | Her entry cites the earlier schedule. | She reads it back. |
+[CounterPolicy](../../policies/counter.py) is the authored comparison.
+It asks about differing board values and otherwise leaves.
+With Ollama, Mara chooses whether to speak, wait, leave or privately retrieve evidence.
+The comparison shows which evidence was supplied to the decision.
+It cannot establish Mara’s motive.
 
-Receiving two could mean a shortage.
-The two schedules conflict over what the office promised for the same week.
-These timings describe a scripted route.
+In [autonomous_day](../../scenarios/autonomous_day.py), the clock advances while other people work and news travels.
+Mara can travel, work, do household tasks and wait.
 
 ## One simulation loop
 
@@ -72,11 +74,9 @@ The [dispatcher](../../simulation/runtime/dispatcher.py) releases the next due p
 Its [eligibility rules](../../simulation/runtime/eligibility.py) merge simultaneous reasons to wake an actor.
 Work is ordered by simulated time, causal phase and stable item ID.
 
-- The [ration run](../../simulation/engine.py) schedules the next tick after committing a focal snapshot.
-  `step()` asks the dispatcher for one more tick and `run(max_ticks=N)` supplies an absolute upper bound.
-  A busy actor can choose again after completion.
-  The scripted route finishes at tick 28, and other paths can use the full 30 ticks.
-  A configured office broadcast still accompanies the office's scheduled activity.
+- The [ration run](../../simulation/ration_scene.py) schedules three encounters on the shared dispatcher.
+  Ticks represent scene beats, with a first choice at tick 3, an optional follow-up at tick 4 and final possible hearing at tick 5.
+  `step()` advances to the next scheduled instant and `run(max_ticks=N)` applies an absolute bound.
 - The [accelerated run](../../simulation/daily_life.py) jumps over quiet spans, wakes eligible actors and closes at minute 1,440.
   Work due at the boundary can finish there.
   New decisions must start before it.
@@ -129,20 +129,20 @@ Keep the existing authored inputs, restricted view and scripted comparison behav
 
 ```text
 scenarios/                     World setup, schedules, policy wiring and commands
-  first_day.py                 Ration office, clerk, record changes and diary
+  first_day.py                 Ration board, announcement and private recall
   autonomous_day.py            Daily obligations, coworker, tram service and wake times
   autonomous_day_audit.py      Private bundle creation and offline reproduction
 simulation/
   runtime/                     Clock, ordered work, actor eligibility and dispatch
   world/                       Resources, official versions, institutions and actions
-    ration_day.py              Consultation, speech, travel, work, allocation and diary
+    ration_office.py           Local evidence, private search and delivered speech
     routine.py                 Travel, work, rest and household consequences
     transit.py                 Service announcements, local access and testimony
   agents/                      Memory, belief, restricted inputs and policy contracts
   events.py                    Append-only events and addressed observations
   delivery.py                  Commit the visible facts to the recipient and log
   actions.py                   Attempts, pending work, results and parameter contracts
-  engine.py                    Ration scenario phases, step, run and focal snapshots
+  ration_scene.py              Ration encounters and decisions
   daily_life.py                Accelerated actor choices and run state
   day_evidence.py              Link completed dispatches to observer evidence
 characters/mara/               Versioned profile and reusable action skill
@@ -152,8 +152,9 @@ policies/
   supporting_policy.py         Decisions from coworkers' and clerks' restricted views
   institution_policy.py        Authored office choices
 observer/
-  terminal.py, day_terminal.py Focal output
-  inspector.py, day_inspector.py   World history and private inspection
+  ration.py                    Ration transcript and private evidence comparison
+  day_terminal.py              Day transcript
+  day_inspector.py             Omniscient day evidence
   measures.py                  Model context counts
 tests/                         Scenario and boundary checks
 scripts/                       Local verification
@@ -197,7 +198,7 @@ A new encounter supplies initial state, work handlers and eligible actors.
 Use [the event log](../../simulation/events.py) to establish what happened.
 Use [official versions](../../simulation/world/official_record.py) to establish what someone could read at the time.
 Use delivered observations to establish what they learned.
-The scripted counter route and the existing public conformity threshold demonstrate authored behavior.
+The earlier scripted route lives in [a regression fixture](../../tests/legacy_first_day.py).
 The question of when Mara will independently doubt or resist an order remains open.
 
 ## Current implementation map
